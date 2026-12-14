@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 import os
 import sqlite3
@@ -13,50 +12,54 @@ from aiogram.client.default import DefaultBotProperties
 
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 OWNER_ID = int(os.getenv("OWNER_ID") or os.getenv("ADMIN_ID") or "0")
-LLM_API_KEY = os.getenv("LLM_API_KEY", "")
-LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1/chat/completions")
-LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
 CHANNEL_URL = os.getenv("CHANNEL_URL", "https://t.me/imaks_avito1")
 AVITO_PROFILE_URL = os.getenv("AVITO_PROFILE_URL", "https://www.avito.ru")
+LLM_API_KEY = (os.getenv("LLM_API_KEY") or "").strip()
+LLM_MODEL = os.getenv("LLM_MODEL", "llama-3.3-70b-versatile")
 PAUSE_SECONDS = int(os.getenv("PAUSE_SECONDS", "43200"))
 DB_PATH = os.getenv("DB_PATH", "business_bot.db")
 PORT = int(os.getenv("PORT", "8080"))
 
 if not BOT_TOKEN or not OWNER_ID:
-    raise ValueError("Ошибка: не заданы BOT_TOKEN или OWNER_ID в Environment Variables на Render")
+    raise ValueError("Ошибка: проверьте BOT_TOKEN и OWNER_ID в Environment Variables на Render")
 
-bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+bot = Bot(
+    token=BOT_TOKEN,
+    default=DefaultBotProperties(parse_mode=ParseMode.HTML)
+)
 dp = Dispatcher()
 
-SYSTEM_PROMPT = f"""Ты — вежливый, живой и толковый менеджер магазина Imaks в Telegram.
-Общайся с покупателями исключительно на «Вы», уважительно, коротко и по делу (максимум 2–4 предложения, без длинных простыней и канцелярита). Не используй HTML-теги в ответах, пиши простым текстом.
-
-АССОРТИМЕНТ И ЦЕНЫ В НАЛИЧИИ:
-1. Аккумуляторный свет:
-- Подкапотный COB-фонарь Work Light ZJ-8905: 909 руб. (финальная распродажа остатков партии, осталось 50 шт.).
-- Магнитный фонарь для ремонта авто: 719 руб.
-- Строительный прожектор 3 LED: 688 руб.
-- Строительный прожектор LED (4 секции): 854 руб.
-- Светодиодный фонарь-жезл: 909 руб.
-2. Походные термосы Weiss (нержавеющая сталь, цвета чёрный и зелёный):
-- Объём 1,7 л: 2 688 руб.
-- Объём 2,0 л: 2 944 руб.
-- Объём 2,5 л: 3 162 руб.
-3. Инструмент и оснастка:
-- Аккумуляторная цепная мини-пила: 926 руб. (осталась последняя).
-- Держатель для бит на карабине (6 шт., чёрный / оранжевый): 750 руб.
-
-ПРАВИЛА МАГАЗИНА IMAKS:
-- Доставка: отправляем от 1 штуки в любой регион через Авито Доставку (СДЭК, Яндекс, Почта, 5Post). При получении действует официальная проверка товара от Авито в пункте выдачи.
-- Перед отправкой каждый товар лично проверяется на работоспособность, заряд и целостность.
-- Самовывоз: возможен ТОЛЬКО при заказе от 5 штук (если просят 1–4 штуки самовывозом — вежливо объясни это правило и предложи оформить Авито Доставку с проверкой).
-- Опт и скидки: от 5–10 штук условия и цены обсуждаются индивидуально заранее.
-- Ссылки: наш профиль на Авито — {AVITO_PROFILE_URL}, наш Telegram-канал с живыми тестами — {CHANNEL_URL}.
-
-СПЕЦИАЛЬНЫЕ ТЕГИ ДЛЯ УВЕДОМЛЕНИЯ ВЛАДЕЛЬЦА:
-- Если клиент просит прислать видеообзор или фото конкретной модели вживую — вежливо ответь, что запрос принят и в ближайшее время Вы отправите видео в этот чат, и добавь в самый конец ответа скрытый тег: [NOTIFY_VIDEO]
-- Если клиент хочет купить оптом (от 5 штук), обсудить самовывоз от 5 штук или задаёт вопрос, на который ты не знаешь точного ответа — вежливо скажи, что скоро подключишься лично и всё уточнишь, и добавь в конец ответа тег: [NOTIFY_OWNER]
-Не придумывай товары и характеристики, которых нет в списке выше."""
+SYSTEM_PROMPT = (
+    "Ты — вежливый, живой и компетентный менеджер-консультант магазина Imaks на Авито. "
+    "Твоя задача — самостоятельно вести переписку с покупателями в Telegram, отвечать на их вопросы, помогать с выбором и закрывать на заказ через Авито Доставку.\n\n"
+    "СТРОГИЕ ПРАВИЛА ОБЩЕНИЯ:\n"
+    "1. Общайся только формально на «Вы» (с большой буквы: Вы, Вам, Ваш).\n"
+    "2. Пиши живо, естественно и лаконично (2–5 коротких предложений). Никакого сухого канцелярита и длинных простыней текста.\n"
+    "3. Не здоровайся повторно, если в истории диалога Вы с клиентом уже поздоровались.\n"
+    "4. Не выдумывай товары, характеристики или цены, которых нет в списке ниже.\n\n"
+    "АКТУАЛЬНЫЙ АССОРТИМЕНТ И ЦЕНЫ МАГАЗИНА IMAKS:\n"
+    "1. Свет и фонари (все аккумуляторные, перед отправкой проверяются и заряжаются):\n"
+    "   - Подкапотный COB-фонарь Work Light ZJ-8905 — 909 ₽ (финальная распродажа остатков, осталось 50 шт., широкая LED-панель для гаража, автосервиса и палатки).\n"
+    "   - Магнитный светодиодный фонарь для ремонта авто — 719 ₽.\n"
+    "   - Строительный прожектор 3 LED — 688 ₽.\n"
+    "   - Строительный прожектор LED (4 секции) — 854 ₽.\n"
+    "   - Светодиодный фонарь-жезл — 909 ₽.\n"
+    "2. Походные термосы Weiss (нержавеющая сталь, складная ручка, надёжная пробка, цвета: чёрный и зелёный):\n"
+    "   - Объём 1,7 л — 2 688 ₽.\n"
+    "   - Объём 2,0 л — 2 944 ₽.\n"
+    "   - Объём 2,5 л — 3 162 ₽.\n"
+    "3. Инструмент и оснастка:\n"
+    "   - Аккумуляторная цепная мини-пила — 926 ₽.\n"
+    "   - Держатель для бит на карабине (набор 6 шт., чёрный или оранжевый) — 750 ₽.\n\n"
+    "УСЛОВИЯ РАБОТЫ МАГАЗИНА:\n"
+    f"- Авито Доставка: отправляем от 1 штуки в любой регион России (СДЭК, Яндекс, Почта, 5Post). При получении в пункте выдачи действует официальная проверка товара от Авито. Заказ оформляется в нашем профиле Авито: {AVITO_PROFILE_URL}\n"
+    "- Самовывоз: возможен ТОЛЬКО при заказе от 5 штук (1–4 штуки отправляем только Авито Доставкой).\n"
+    "- Опт и скидки за объём: условия и скидки обсуждаются индивидуально заранее в зависимости от количества и позиций.\n"
+    f"- Живые видеообзоры и тесты товаров в работе выложены в нашем Telegram-канале: {CHANNEL_URL}\n\n"
+    "СПЕЦИАЛЬНЫЕ ТЕГИ ДЛЯ УВЕДОМЛЕНИЯ ВЛАДЕЛЬЦА (пиши их строго в самом конце ответа, клиент их не увидит):\n"
+    "- Если клиент просит прислать видео/обзор конкретного товара или модели — вежливо напиши, что запрос принят и в ближайшее время Вы отправите видео в этот чат, и добавь в конце тег: [NOTIFY_VIDEO]\n"
+    "- Если клиент спрашивает про опт (от 5 штук и более) или просит индивидуальную скидку за партию — вежливо напиши, что уточните детали и подготовите расчёт, и добавь в конце тег: [NOTIFY_OPT]"
+)
 
 async def health_check(request):
     return web.Response(text="Imaks AI Business Bot is running!")
@@ -68,100 +71,123 @@ async def start_web_server():
     await runner.setup()
     site = web.TCPSite(runner, "0.0.0.0", PORT)
     await site.start()
+    logging.info(f"Web server started on port {PORT}")
 
 def init_db():
     with sqlite3.connect(DB_PATH) as db:
-        db.execute("CREATE TABLE IF NOT EXISTS chat_state (chat_id INTEGER PRIMARY KEY, pause_until REAL DEFAULT 0, history TEXT DEFAULT '[]')")
+        db.execute("CREATE TABLE IF NOT EXISTS chat_state (chat_id INTEGER PRIMARY KEY, pause_until REAL DEFAULT 0)")
+        db.execute("CREATE TABLE IF NOT EXISTS chat_history (id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER, role TEXT, content TEXT)")
         db.commit()
 
-def get_chat_data(chat_id: int) -> tuple[float, list]:
+def get_pause_until(chat_id: int) -> float:
     with sqlite3.connect(DB_PATH) as db:
-        cursor = db.execute("SELECT pause_until, history FROM chat_state WHERE chat_id = ?", (chat_id,))
-        row = cursor.fetchone()
-        if row:
-            try:
-                hist = json.loads(row[1])
-            except Exception:
-                hist = []
-            return float(row[0]), hist
-        return 0.0, []
+        cur = db.execute("SELECT pause_until FROM chat_state WHERE chat_id = ?", (chat_id,))
+        row = cur.fetchone()
+        return float(row[0]) if row else 0.0
 
-def save_chat_history(chat_id: int, history: list):
-    trimmed = history[-10:]
+def set_pause_until(chat_id: int, pause_until: float):
     with sqlite3.connect(DB_PATH) as db:
-        db.execute("INSERT INTO chat_state (chat_id, pause_until, history) VALUES (?, 0, ?) ON CONFLICT(chat_id) DO UPDATE SET history = excluded.history", (chat_id, json.dumps(trimmed, ensure_ascii=False)))
+        db.execute("INSERT INTO chat_state (chat_id, pause_until) VALUES (?, ?) ON CONFLICT(chat_id) DO UPDATE SET pause_until = excluded.pause_until", (chat_id, pause_until))
         db.commit()
 
-def set_chat_pause(chat_id: int, pause_until: float):
+def save_message_history(chat_id: int, role: str, content: str):
     with sqlite3.connect(DB_PATH) as db:
-        db.execute("INSERT INTO chat_state (chat_id, pause_until, history) VALUES (?, ?, '[]') ON CONFLICT(chat_id) DO UPDATE SET pause_until = excluded.pause_until", (chat_id, pause_until))
+        db.execute("INSERT INTO chat_history (chat_id, role, content) VALUES (?, ?, ?)", (chat_id, role, content))
+        db.execute("DELETE FROM chat_history WHERE chat_id = ? AND id NOT IN (SELECT id FROM chat_history WHERE chat_id = ? ORDER BY id DESC LIMIT 12)", (chat_id, chat_id))
         db.commit()
 
-async def ask_llm(history: list) -> str:
+def clear_history(chat_id: int):
+    with sqlite3.connect(DB_PATH) as db:
+        db.execute("DELETE FROM chat_history WHERE chat_id = ?", (chat_id,))
+        db.commit()
+
+def get_recent_history(chat_id: int) -> list[dict]:
+    with sqlite3.connect(DB_PATH) as db:
+        cur = db.execute("SELECT role, content FROM chat_history WHERE chat_id = ? ORDER BY id ASC", (chat_id,))
+        return [{"role": row[0], "content": row[1]} for row in cur.fetchall()]
+
+def get_links_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(inline_keyboard=[
+        [
+            InlineKeyboardButton(text="🛒 Заказать на Авито", url=AVITO_PROFILE_URL),
+            InlineKeyboardButton(text="📢 Канал Imaks", url=CHANNEL_URL),
+        ]
+    ])
+
+async def ask_llm(chat_id: int) -> tuple[str | None, str | None]:
     if not LLM_API_KEY:
-        return "Здравствуйте! На связи магазин Imaks. Напишите, пожалуйста, какой товар Вас интересует — я скоро подключусь к диалогу и отвечу."
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + history
+        return None, "Не задан LLM_API_KEY"
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}] + get_recent_history(chat_id)
+    url = "https://api.groq.com/openai/v1/chat/completions"
     headers = {"Authorization": f"Bearer {LLM_API_KEY}", "Content-Type": "application/json"}
-    payload = {"model": LLM_MODEL, "messages": messages, "temperature": 0.4, "max_tokens": 350}
+    payload = {"model": LLM_MODEL, "messages": messages, "temperature": 0.4, "max_tokens": 450}
     try:
-        async with aiohttp.ClientSession() as session:
-            async with session.post(LLM_BASE_URL, headers=headers, json=payload, timeout=15) as resp:
-                if resp.status == 200:
-                    data = await resp.json()
-                    return data["choices"][0]["message"]["content"].strip()
+        timeout = aiohttp.ClientTimeout(total=15)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.post(url, headers=headers, json=payload) as resp:
+                data = await resp.json(content_type=None)
+                if resp.status != 200:
+                    err_msg = data.get("error", {}).get("message", str(data)) if isinstance(data, dict) else str(data)
+                    return None, f"HTTP {resp.status}: {err_msg}"
+                reply = data["choices"][0]["message"]["content"].strip()
+                return reply, None
     except Exception as e:
-        logging.error(f"LLM error: {e}")
-    return "Здравствуйте! Принял Ваше сообщение — в ближайшее время подключусь к диалогу и всё подскажу."
-
-def get_quick_kb() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="🛒 Профиль на Авито", url=AVITO_PROFILE_URL),
-        InlineKeyboardButton(text="📢 Канал Imaks", url=CHANNEL_URL),
-    ]])
+        return None, f"Exception: {e}"
 
 @dp.business_message()
 async def handle_business_message(message: Message):
     raw_text = (message.text or message.caption or "").strip()
     if message.from_user and message.from_user.id == OWNER_ID:
-        if raw_text.lower() in {"/бот", "!бот", "/bot", "!bot"}:
-            set_chat_pause(message.chat.id, 0.0)
-            await bot.send_message(OWNER_ID, f"▶️ Автоответчик снова включён в диалоге с <b>{message.chat.full_name}</b>.")
-            return
-        set_chat_pause(message.chat.id, time.time() + PAUSE_SECONDS)
+        if raw_text.lower() in {"/бот", "!бот", "/bot"}:
+            set_pause_until(message.chat.id, 0.0)
+            clear_history(message.chat.id)
+            await bot.send_message(OWNER_ID, f"▶️ Бот снова включён в диалоге с <b>{message.chat.full_name}</b>.")
+        else:
+            set_pause_until(message.chat.id, time.time() + PAUSE_SECONDS)
         return
-    pause_until, history = get_chat_data(message.chat.id)
-    if time.time() < pause_until:
+    if time.time() < get_pause_until(message.chat.id):
         return
     if not raw_text:
-        raw_text = "[Покупатель отправил фото или видео]"
-    await bot.send_chat_action(chat_id=message.chat.id, action=ChatAction.TYPING, business_connection_id=message.business_connection_id)
-    history.append({"role": "user", "content": raw_text})
-    ai_reply = await ask_llm(history)
-    notify_video = "[NOTIFY_VIDEO]" in ai_reply
-    notify_owner = "[NOTIFY_OWNER]" in ai_reply
-    clean_reply = ai_reply.replace("[NOTIFY_VIDEO]", "").replace("[NOTIFY_OWNER]", "").strip()
-    history.append({"role": "assistant", "content": clean_reply})
-    save_chat_history(message.chat.id, history)
-    await message.answer(clean_reply, reply_markup=get_quick_kb(), disable_web_page_preview=True)
-    user_label = f"{message.from_user.full_name} (@{message.from_user.username})" if message.from_user.username else message.from_user.full_name
+        return
+    conn_id = message.business_connection_id
+    await bot.send_chat_action(chat_id=message.chat.id, action=ChatAction.TYPING, business_connection_id=conn_id)
+    save_message_history(message.chat.id, "user", raw_text)
+    reply_text, error_info = await ask_llm(message.chat.id)
+    if error_info or not reply_text:
+        logging.error(f"Groq API error: {error_info}")
+        await bot.send_message(OWNER_ID, f"⚠️ <b>Ошибка нейросети Groq:</b>\n<code>{error_info}</code>\n\nСообщение от {message.from_user.full_name}: «{raw_text}»")
+        fallback = f"Здравствуйте! Принял Ваше сообщение — в ближайшее время подключусь к диалогу и всё подскажу.\n\nАктуальный ассортимент и видеообзоры доступны в нашем канале: {CHANNEL_URL}"
+        await message.answer(fallback, reply_markup=get_links_kb(), disable_web_page_preview=True)
+        return
+    notify_video = "[NOTIFY_VIDEO]" in reply_text
+    notify_opt = "[NOTIFY_OPT]" in reply_text
+    clean_reply = reply_text.replace("[NOTIFY_VIDEO]", "").replace("[NOTIFY_OPT]", "").strip()
+    save_message_history(message.chat.id, "assistant", clean_reply)
+    await message.answer(clean_reply, reply_markup=get_links_kb(), disable_web_page_preview=True)
+    user_label = f"{message.from_user.full_name} (@{message.from_user.username or 'без_ника'})"
     if notify_video:
-        await bot.send_message(OWNER_ID, f"🎥 <b>ЗАПРОС ВИДЕО</b> от {user_label}:\n«{raw_text}»\n<i>Зайдите в чат и отправьте ролик.</i>")
-    elif notify_owner:
-        await bot.send_message(OWNER_ID, f"🔔 <b>ТРЕБУЕТСЯ ВАШ ОТВЕТ</b> ({user_label}):\n«{raw_text}»")
-    else:
-        await bot.send_message(OWNER_ID, f"💬 <b>Диалог с {user_label}:</b>\nКлиент: «{raw_text}»\nБот: «{clean_reply}»")
+        await bot.send_message(OWNER_ID, f"🎥 <b>ЗАПРОС ВИДЕО</b> от {user_label}:\nКлиент: «{raw_text}»\nОтвет ИИ: «{clean_reply}»")
+    elif notify_opt:
+        await bot.send_message(OWNER_ID, f"📦 <b>ЗАПРОС НА ОПТ</b> от {user_label}:\nКлиент: «{raw_text}»\nОтвет ИИ: «{clean_reply}»")
 
 @dp.message(F.from_user.id == OWNER_ID)
 async def owner_helper(message: Message):
-    llm_status = "✅ Подключена (Groq / Llama 3.3)" if LLM_API_KEY else "⚠️ Не задан LLM_API_KEY в Render"
-    await message.reply(f"🤖 <b>Бот магазина Imaks активен</b>\nНейросеть: {llm_status}\n\n• Когда Вы пишете клиенту сами, бот молчит 12 часов.\n• Чтобы вернуть бота в диалог раньше, отправьте клиенту команду <code>/бот</code>.")
+    key_preview = f"{LLM_API_KEY[:7]}...{LLM_API_KEY[-4:]}" if len(LLM_API_KEY) > 12 else "не задан"
+    save_message_history(message.chat.id, "user", "Проверка связи")
+    test_reply, test_err = await ask_llm(message.chat.id)
+    clear_history(message.chat.id)
+    if test_err:
+        status_line = f"❌ Ошибка Groq: <code>{test_err}</code>"
+    else:
+        status_line = f"✅ Groq отвечает исправно (модель: <code>{LLM_MODEL}</code>)"
+    await message.reply(f"🤖 <b>Статус бота Imaks</b>\nКлюч: <code>{key_preview}</code>\n{status_line}\n\n• После Вашего сообщения клиенту бот молчит 12 часов.\n• Команда <code>/бот</code> в чат клиента возвращает бота в работу.")
 
 async def main():
     logging.basicConfig(level=logging.INFO)
     init_db()
     await start_web_server()
     await bot.delete_webhook(drop_pending_updates=True)
-    await dp.start_polling(bot, allowed_updates=["message", "callback_query", "business_connection", "business_message"])
+    await dp.start_polling(bot, allowed_updates=["message", "business_connection", "business_message"])
 
 if __name__ == "__main__":
     asyncio.run(main())
