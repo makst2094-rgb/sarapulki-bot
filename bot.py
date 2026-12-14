@@ -1,8 +1,8 @@
 import asyncio
 import logging
 import os
+import sqlite3
 import time
-import aiosqlite
 from aiohttp import web
 from dotenv import load_dotenv
 from aiogram import Bot, Dispatcher, F
@@ -17,7 +17,6 @@ from aiogram.client.default import DefaultBotProperties
 
 load_dotenv()
 
-# Подхватываем ваши переменные из Environment Variables на Render
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 OWNER_ID = int(os.getenv("OWNER_ID") or os.getenv("ADMIN_ID") or "0")
 CHANNEL_URL = os.getenv("CHANNEL_URL", "https://t.me")
@@ -36,7 +35,7 @@ bot = Bot(
 dp = Dispatcher()
 
 
-# --- МИНИ-ВЕБ-СЕРВЕР ДЛЯ RENDER (ЧТОБЫ НЕ БЫЛО ОШИБКИ ПОРТА) ---
+# --- МИНИ-ВЕБ-СЕРВЕР ДЛЯ RENDER ---
 async def health_check(request):
     return web.Response(text="Imaks Business Bot is running!")
 
@@ -51,49 +50,49 @@ async def start_web_server():
     logging.info(f"Web server started on port {PORT}")
 
 
-# --- РАБОТА С БАЗОЙ ДАННЫХ (SQLite) ---
-async def init_db():
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute("""
+# --- РАБОТА С БАЗОЙ ДАННЫХ (ВСТРОЕННЫЙ SQLITE3) ---
+def init_db():
+    with sqlite3.connect(DB_PATH) as db:
+        db.execute("""
             CREATE TABLE IF NOT EXISTS chat_state (
                 chat_id INTEGER PRIMARY KEY,
                 greeted INTEGER DEFAULT 0,
                 pause_until REAL DEFAULT 0
             )
         """)
-        await db.commit()
+        db.commit()
 
 
-async def get_chat_state(chat_id: int) -> tuple[bool, float]:
-    async with aiosqlite.connect(DB_PATH) as db:
-        async with db.execute(
+def get_chat_state(chat_id: int) -> tuple[bool, float]:
+    with sqlite3.connect(DB_PATH) as db:
+        cursor = db.execute(
             "SELECT greeted, pause_until FROM chat_state WHERE chat_id = ?",
             (chat_id,)
-        ) as cursor:
-            row = await cursor.fetchone()
-            if row:
-                return bool(row[0]), float(row[1])
-            return False, 0.0
+        )
+        row = cursor.fetchone()
+        if row:
+            return bool(row[0]), float(row[1])
+        return False, 0.0
 
 
-async def set_chat_pause(chat_id: int, pause_until: float):
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute("""
+def set_chat_pause(chat_id: int, pause_until: float):
+    with sqlite3.connect(DB_PATH) as db:
+        db.execute("""
             INSERT INTO chat_state (chat_id, greeted, pause_until)
             VALUES (?, 1, ?)
             ON CONFLICT(chat_id) DO UPDATE SET pause_until = excluded.pause_until
         """, (chat_id, pause_until))
-        await db.commit()
+        db.commit()
 
 
-async def mark_chat_greeted(chat_id: int):
-    async with aiosqlite.connect(DB_PATH) as db:
-        await db.execute("""
+def mark_chat_greeted(chat_id: int):
+    with sqlite3.connect(DB_PATH) as db:
+        db.execute("""
             INSERT INTO chat_state (chat_id, greeted, pause_until)
             VALUES (?, 1, 0)
             ON CONFLICT(chat_id) DO UPDATE SET greeted = 1
         """, (chat_id,))
-        await db.commit()
+        db.commit()
 
 
 # --- КЛАВИАТУРЫ ---
@@ -168,10 +167,10 @@ TEXTS = {
 @dp.business_message()
 async def handle_business_message(message: Message):
     if message.from_user and message.from_user.id == OWNER_ID:
-        await set_chat_pause(message.chat.id, time.time() + PAUSE_SECONDS)
+        set_chat_pause(message.chat.id, time.time() + PAUSE_SECONDS)
         return
 
-    greeted, pause_until = await get_chat_state(message.chat.id)
+    greeted, pause_until = get_chat_state(message.chat.id)
     if time.time() < pause_until:
         return
 
@@ -187,22 +186,22 @@ async def handle_business_message(message: Message):
 
     if any(w in text for w in ["термос", "weiss", "вейс"]):
         await message.answer(TEXTS["cat_thermos"], reply_markup=get_back_kb(), disable_web_page_preview=True)
-        await mark_chat_greeted(message.chat.id)
+        mark_chat_greeted(message.chat.id)
         return
 
     if any(w in text for w in ["фонар", "прожектор", "свет", "zj-8905", "work light"]):
         await message.answer(TEXTS["cat_light"], reply_markup=get_back_kb(), disable_web_page_preview=True)
-        await mark_chat_greeted(message.chat.id)
+        mark_chat_greeted(message.chat.id)
         return
 
     if any(w in text for w in ["пил", "цепн", "бит", "карабин"]):
         await message.answer(TEXTS["cat_tools"], reply_markup=get_back_kb(), disable_web_page_preview=True)
-        await mark_chat_greeted(message.chat.id)
+        mark_chat_greeted(message.chat.id)
         return
 
     if "опт" in text:
         await message.answer(TEXTS["cat_opt"], reply_markup=get_back_kb(), disable_web_page_preview=True)
-        await mark_chat_greeted(message.chat.id)
+        mark_chat_greeted(message.chat.id)
         await bot.send_message(
             OWNER_ID,
             f"🔔 <b>Запрос на ОПТ</b> от {message.from_user.full_name} (@{message.from_user.username or 'без_ника'}):\n"
@@ -211,7 +210,7 @@ async def handle_business_message(message: Message):
         return
 
     if not greeted:
-        await mark_chat_greeted(message.chat.id)
+        mark_chat_greeted(message.chat.id)
         await message.answer(
             TEXTS["main"],
             reply_markup=get_main_menu_kb(),
@@ -259,7 +258,7 @@ async def owner_helper(message: Message):
 
 async def main():
     logging.basicConfig(level=logging.INFO)
-    await init_db()
+    init_db()
     await start_web_server()
     await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(
