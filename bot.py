@@ -14,12 +14,11 @@ from aiogram.types import (
 from aiogram.enums import ChatAction, ParseMode
 from aiogram.client.default import DefaultBotProperties
 
-# Переменные окружения (подхватываются с Render)
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 OWNER_ID = int(os.getenv("OWNER_ID") or os.getenv("ADMIN_ID") or "0")
 CHANNEL_URL = os.getenv("CHANNEL_URL", "https://t.me")
 AVITO_PROFILE_URL = os.getenv("AVITO_PROFILE_URL", "https://avito.ru")
-PAUSE_SECONDS = int(os.getenv("PAUSE_SECONDS", "43200"))  # 12 часов паузы после вашего ручного ответа
+PAUSE_SECONDS = int(os.getenv("PAUSE_SECONDS", "43200"))
 DB_PATH = os.getenv("DB_PATH", "business_bot.db")
 PORT = int(os.getenv("PORT", "8080"))
 
@@ -32,11 +31,8 @@ bot = Bot(
 )
 dp = Dispatcher()
 
-
-# --- МИНИ-ВЕБ-СЕРВЕР ДЛЯ RENDER ---
 async def health_check(request):
     return web.Response(text="Imaks Business Bot is running!")
-
 
 async def start_web_server():
     app = web.Application()
@@ -47,8 +43,6 @@ async def start_web_server():
     await site.start()
     logging.info(f"Web server started on port {PORT}")
 
-
-# --- БАЗА ДАННЫХ (SQLITE3) ---
 def init_db():
     with sqlite3.connect(DB_PATH) as db:
         db.execute("""
@@ -61,7 +55,6 @@ def init_db():
         """)
         db.commit()
 
-
 def get_chat_state(chat_id: int) -> tuple[bool, bool, float]:
     with sqlite3.connect(DB_PATH) as db:
         cursor = db.execute(
@@ -72,7 +65,6 @@ def get_chat_state(chat_id: int) -> tuple[bool, bool, float]:
         if row:
             return bool(row[0]), bool(row[1]), float(row[2])
         return False, False, 0.0
-
 
 def set_chat_pause(chat_id: int, pause_until: float):
     with sqlite3.connect(DB_PATH) as db:
@@ -85,6 +77,17 @@ def set_chat_pause(chat_id: int, pause_until: float):
         """, (chat_id, pause_until))
         db.commit()
 
+def reset_chat_state(chat_id: int):
+    with sqlite3.connect(DB_PATH) as db:
+        db.execute("""
+            INSERT INTO chat_state (chat_id, greeted, waiting_video_model, pause_until)
+            VALUES (?, 0, 0, 0)
+            ON CONFLICT(chat_id) DO UPDATE SET
+                greeted = 0,
+                waiting_video_model = 0,
+                pause_until = 0
+        """, (chat_id,))
+        db.commit()
 
 def set_waiting_video(chat_id: int, waiting: bool):
     with sqlite3.connect(DB_PATH) as db:
@@ -97,7 +100,6 @@ def set_waiting_video(chat_id: int, waiting: bool):
         """, (chat_id, int(waiting)))
         db.commit()
 
-
 def mark_chat_greeted(chat_id: int):
     with sqlite3.connect(DB_PATH) as db:
         db.execute("""
@@ -107,8 +109,6 @@ def mark_chat_greeted(chat_id: int):
         """, (chat_id,))
         db.commit()
 
-
-# --- КЛАВИАТУРЫ (ИНТЕРАКТИВНОЕ МЕНЮ) ---
 def get_main_menu_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [
@@ -128,7 +128,6 @@ def get_main_menu_kb() -> InlineKeyboardMarkup:
         ]
     ])
 
-
 def get_back_kb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[
         [
@@ -143,8 +142,6 @@ def get_back_kb() -> InlineKeyboardMarkup:
         ]
     ])
 
-
-# --- ВСЕ ТЕКСТЫ ОТВЕТОВ БОТА (ВЕЖЛИВО НА «ВЫ») ---
 TEXTS = {
     "main": (
         "Здравствуйте! Вас приветствует магазин <b>Imaks</b>.\n\n"
@@ -193,11 +190,24 @@ TEXTS = {
     )
 }
 
-
-# --- ОБРАБОТКА ВХОДЯЩИХ БИЗНЕС-СООБЩЕНИЙ ---
 @dp.business_message()
 async def handle_business_message(message: Message):
+    raw_text = message.text or message.caption or ""
+    text = raw_text.strip().lower()
+
     if message.from_user and message.from_user.id == OWNER_ID:
+        if text in {"/бот", "!бот", "/bot", "!bot"}:
+            reset_chat_state(message.chat.id)
+            try:
+                await message.delete()
+            except Exception:
+                pass
+            await bot.send_message(
+                OWNER_ID,
+                f"▶️ <b>Пауза снята!</b> Бот снова активен в диалоге с <b>{message.chat.full_name}</b>."
+            )
+            return
+
         set_chat_pause(message.chat.id, time.time() + PAUSE_SECONDS)
         return
 
@@ -206,8 +216,6 @@ async def handle_business_message(message: Message):
         return
 
     conn_id = message.business_connection_id
-    raw_text = message.text or message.caption or ""
-    text = raw_text.lower()
 
     await bot.send_chat_action(
         chat_id=message.chat.id,
@@ -286,8 +294,6 @@ async def handle_business_message(message: Message):
         f"«{raw_text or '[Медиафайл]'}»"
     )
 
-
-# --- ОБРАБОТКА НАЖАТИЙ НА КНОПКИ МЕНЮ ---
 @dp.callback_query(F.data.in_({"menu_main", "cat_light", "cat_thermos", "cat_tools", "cat_delivery", "req_video"}))
 async def handle_menu_callbacks(callback: CallbackQuery):
     action = callback.data
@@ -315,15 +321,12 @@ async def handle_menu_callbacks(callback: CallbackQuery):
         )
     await callback.answer()
 
-
-# --- СТАТУС В ЛИЧКЕ БОТА ---
 @dp.message(F.from_user.id == OWNER_ID)
 async def owner_helper(message: Message):
     await message.reply(
         "✅ Бот магазина <b>Imaks</b> работает!\n"
-        "Сюда будут приходить уведомления, когда покупатели запросят видео или оптовый расчёт."
+        "Команда <code>/бот</code> в любом диалоге с клиентом мгновенно снимает 12-часовую паузу."
     )
-
 
 async def main():
     logging.basicConfig(level=logging.INFO)
@@ -334,7 +337,6 @@ async def main():
         bot,
         allowed_updates=["message", "callback_query", "business_connection", "business_message"]
     )
-
 
 if __name__ == "__main__":
     asyncio.run(main())
