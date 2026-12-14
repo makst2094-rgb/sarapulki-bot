@@ -4,7 +4,6 @@ import os
 import sqlite3
 import time
 from aiohttp import web
-from dotenv import load_dotenv
 from aiogram import Bot, Dispatcher, F
 from aiogram.types import (
     Message,
@@ -15,8 +14,7 @@ from aiogram.types import (
 from aiogram.enums import ChatAction, ParseMode
 from aiogram.client.default import DefaultBotProperties
 
-load_dotenv()
-
+# Render сам передаёт переменные в os.getenv, dotenv не нужен
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 OWNER_ID = int(os.getenv("OWNER_ID") or os.getenv("ADMIN_ID") or "0")
 CHANNEL_URL = os.getenv("CHANNEL_URL", "https://t.me")
@@ -269,3 +267,4 @@ async def main():
 
 if __name__ == "__main__":
     asyncio.run(main())
+
