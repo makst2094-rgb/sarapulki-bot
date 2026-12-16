@@ -25,61 +25,194 @@ bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTM
 storage = MemoryStorage()
 dp = Dispatcher(storage=storage)
 
-PRODUCTS = {
-    "gpt_plus": {
-        "btn": "1. ChatGPT Plus",
-        "title": "🤖 <b>ChatGPT Plus</b>",
-        "min_qty": 1,
-        "desc": (
-            "🤖 <b>ChatGPT Plus</b>\n\n"
-            "🔑 <b>Format:</b> Ready-to-use account (1 month)\n"
-            "💰 <b>Pricing:</b>\n"
-            "• 1–9 units: <b>$6</b> each\n"
-            "• 10–24 units: <b>$5</b> each\n"
-            "• 25+ units: <b>$4</b> each\n\n"
-            "🪙 <b>Payment:</b> Crypto payments only"
+# Хранилище выбранного языка пользователей (по умолчанию 'en')
+user_langs: dict[int, str] = {}
+
+def get_lang(user_id: int) -> str:
+    return user_langs.get(user_id, "en")
+
+# --- СЛОВАРЬ ПЕРЕВОДОВ ---
+TEXTS = {
+    "en": {
+        "welcome": (
+            "👋 <b>Hello!</b>\n\n"
+            "Welcome to our digital goods store. Crypto payments only.\n\n"
+            "🛍 <b>What are you looking for?</b> Choose from the buttons below:"
+        ),
+        "switch_lang_btn": "🇷🇺 Русский",
+        "buy_btn": "🛒 Buy Now",
+        "back_btn": "🔙 Back",
+        "cancel_btn": "🔙 Cancel Order",
+        "yes_btn": "🟢 Yes",
+        "no_btn": "🔴 No",
+        "ask_qty": (
+            "{title}\n\n"
+            "🔢 <b>How many units do you want to buy?</b>\n"
+            "Please send a number in this chat.{min_note}"
+        ),
+        "min_note": "\n⚠️ <b>Minimum order:</b> {min_qty} units",
+        "invalid_qty": "❌ Please enter a valid number (e.g. <code>5</code> or <code>10</code>).",
+        "min_qty_err": "⚠️ Minimum order for {title} is <b>{min_qty} units</b>. Please enter {min_qty} or more:",
+        "confirm_order": (
+            "⚠️ <b>Order Confirmation</b>\n\n"
+            "📦 <b>Product:</b> {title}\n"
+            "🔢 <b>Quantity:</b> {qty} units\n"
+            "💵 <b>Unit price:</b> ${unit_price}\n"
+            "💰 <b>Total to pay:</b> <b>${total_price}</b>\n\n"
+            "Are you sure you want to confirm this order?"
+        ),
+        "session_expired": "Session expired, please start again.",
+        "order_created": (
+            "⏳ <b>Order Created!</b>\n\n"
+            "📦 <b>Item:</b> {title}\n"
+            "🔢 <b>Quantity:</b> {qty} units\n"
+            "💰 <b>Total:</b> <b>${total_price}</b>\n\n"
+            "Please wait a moment — our manager is preparing the crypto wallet address for your payment and will send it right here."
+        ),
+        "wallet_header": "💳 <b>Payment Wallet Details:</b>",
+        "wallet_footer": "📩 <b>After completing the transfer, please send your transaction hash (TXID) or a screenshot directly to this chat.</b>",
+        "hash_received": (
+            "✅ <b>Thank you! Your transaction details have been received.</b>\n\n"
+            "⏳ We are verifying your payment. Your product will be delivered right here in this chat shortly!"
         ),
     },
-    "codex_cdk": {
-        "btn": "2. Codex Phone Verification CDK",
-        "title": "🤖 <b>Codex Phone Verification CDK</b>",
-        "min_qty": 1,
-        "desc": (
-            "🤖 <b>Codex Phone Verification CDK</b>\n\n"
-            "🔑 <b>Format:</b> Phone verification &amp; Codex activation key\n"
-            "💰 <b>Pricing:</b>\n"
-            "• 1–9 units: <b>$2</b> each\n"
-            "• 10+ units: <b>$1.50</b> each\n\n"
-            "🪙 <b>Payment:</b> Crypto payments only"
+    "ru": {
+        "welcome": (
+            "👋 <b>Привет!</b>\n\n"
+            "Добро пожаловать в наш магазин цифровых товаров. Оплата только криптовалютой.\n\n"
+            "🛍 <b>Что вас интересует?</b> Выберите нужный раздел ниже:"
         ),
-    },
-    "gpt_business": {
-        "btn": "3. ChatGPT Business",
-        "title": "🤖 <b>ChatGPT Business Team NW (5 Slots)</b>",
-        "min_qty": 5,
-        "desc": (
-            "🤖 <b>ChatGPT Business Team NW (5 Slots)</b>\n\n"
-            "🔑 <b>Format:</b> Team workspace (5 slots)\n"
-            "💰 <b>Price:</b> <b>$5.00</b> each\n"
-            "📦 <b>Minimum order:</b> 5 units\n\n"
-            "🪙 <b>Payment:</b> Crypto payments only"
+        "switch_lang_btn": "🇬🇧 English",
+        "buy_btn": "🛒 Купить сейчас",
+        "back_btn": "🔙 Назад",
+        "cancel_btn": "🔙 Отменить заказ",
+        "yes_btn": "🟢 Да",
+        "no_btn": "🔴 Нет",
+        "ask_qty": (
+            "{title}\n\n"
+            "🔢 <b>Сколько штук вы хотите купить?</b>\n"
+            "Отправьте число в этот чат.{min_note}"
         ),
-    },
-    "prompt": {
-        "btn": "4. Prompt",
-        "title": "🧠 <b>Unique ChatGPT Limit-Bypass Prompt</b>",
-        "min_qty": 1,
-        "desc": (
-            "🧠 <b>Unique ChatGPT Limit-Bypass Prompt</b>\n\n"
-            "🔑 <b>Format:</b> Exclusive prompt that lets you use ChatGPT without spending message limits\n"
-            "💰 <b>Price:</b> <b>$2</b> each\n\n"
-            "🪙 <b>Payment:</b> Crypto payments only"
+        "min_note": "\n⚠️ <b>Минимальный заказ:</b> {min_qty} шт.",
+        "invalid_qty": "❌ Пожалуйста, введите корректное число (например: <code>5</code> или <code>10</code>).",
+        "min_qty_err": "⚠️ Минимальный заказ для {title} — <b>{min_qty} шт.</b> Пожалуйста, введите {min_qty} или больше:",
+        "confirm_order": (
+            "⚠️ <b>Подтверждение заказа</b>\n\n"
+            "📦 <b>Товар:</b> {title}\n"
+            "🔢 <b>Количество:</b> {qty} шт.\n"
+            "💵 <b>Цена за шт.:</b> ${unit_price}\n"
+            "💰 <b>Итого к оплате:</b> <b>${total_price}</b>\n\n"
+            "Вы уверены, что хотите подтвердить этот заказ?"
+        ),
+        "session_expired": "Сессия истекла, пожалуйста, начните заново.",
+        "order_created": (
+            "⏳ <b>Заказ создан!</b>\n\n"
+            "📦 <b>Товар:</b> {title}\n"
+            "🔢 <b>Количество:</b> {qty} шт.\n"
+            "💰 <b>Итого:</b> <b>${total_price}</b>\n\n"
+            "Пожалуйста, подождите немного — менеджер уже готовит адрес крипто-кошелька для оплаты и отправит его прямо сюда."
+        ),
+        "wallet_header": "💳 <b>Реквизиты кошелька для оплаты:</b>",
+        "wallet_footer": "📩 <b>После перевода отправьте хэш транзакции (TXID) или скриншот чека прямо в этот чат.</b>",
+        "hash_received": (
+            "✅ <b>Спасибо! Данные об оплате получены.</b>\n\n"
+            "⏳ Мы проверяем транзакцию. Ваш товар скоро придёт прямо в этот чат!"
         ),
     },
 }
 
+PRODUCTS = {
+    "gpt_plus": {
+        "btn": {"en": "1. ChatGPT Plus", "ru": "1. ChatGPT Plus"},
+        "title": "🤖 <b>ChatGPT Plus</b>",
+        "min_qty": 1,
+        "desc": {
+            "en": (
+                "🤖 <b>ChatGPT Plus</b>\n\n"
+                "🔑 <b>Format:</b> Ready-to-use account (1 month)\n"
+                "💰 <b>Pricing:</b>\n"
+                "• 1–9 units: <b>$6</b> each\n"
+                "• 10–24 units: <b>$5</b> each\n"
+                "• 25+ units: <b>$4</b> each\n\n"
+                "🪙 <b>Payment:</b> Crypto payments only"
+            ),
+            "ru": (
+                "🤖 <b>ChatGPT Plus</b>\n\n"
+                "🔑 <b>Формат:</b> Готовый аккаунт (подписка 1 месяц)\n"
+                "💰 <b>Цены:</b>\n"
+                "• 1–9 шт.: <b>$6</b> / шт.\n"
+                "• 10–24 шт.: <b>$5</b> / шт.\n"
+                "• 25+ шт.: <b>$4</b> / шт.\n\n"
+                "🪙 <b>Оплата:</b> Только криптовалюта"
+            ),
+        },
+    },
+    "codex_cdk": {
+        "btn": {"en": "2. Codex Phone Verification CDK", "ru": "2. Codex Phone Verification CDK"},
+        "title": "🤖 <b>Codex Phone Verification CDK</b>",
+        "min_qty": 1,
+        "desc": {
+            "en": (
+                "🤖 <b>Codex Phone Verification CDK</b>\n\n"
+                "🔑 <b>Format:</b> Phone verification &amp; Codex activation key\n"
+                "💰 <b>Pricing:</b>\n"
+                "• 1–9 units: <b>$2</b> each\n"
+                "• 10+ units: <b>$1.50</b> each\n\n"
+                "🪙 <b>Payment:</b> Crypto payments only"
+            ),
+            "ru": (
+                "🤖 <b>Codex Phone Verification CDK</b>\n\n"
+                "🔑 <b>Формат:</b> Ключ для верификации номера и активации Codex\n"
+                "💰 <b>Цены:</b>\n"
+                "• 1–9 шт.: <b>$2</b> / шт.\n"
+                "• 10+ шт.: <b>$1.50</b> / шт.\n\n"
+                "🪙 <b>Оплата:</b> Только криптовалюта"
+            ),
+        },
+    },
+    "gpt_business": {
+        "btn": {"en": "3. ChatGPT Business", "ru": "3. ChatGPT Business"},
+        "title": "🤖 <b>ChatGPT Business Team NW (5 Slots)</b>",
+        "min_qty": 5,
+        "desc": {
+            "en": (
+                "🤖 <b>ChatGPT Business Team NW (5 Slots)</b>\n\n"
+                "🔑 <b>Format:</b> Team workspace (5 slots)\n"
+                "💰 <b>Price:</b> <b>$5.00</b> each\n"
+                "📦 <b>Minimum order:</b> 5 units\n\n"
+                "🪙 <b>Payment:</b> Crypto payments only"
+            ),
+            "ru": (
+                "🤖 <b>ChatGPT Business Team NW (5 Slots)</b>\n\n"
+                "🔑 <b>Формат:</b> Командный воркспейс (5 слотов)\n"
+                "💰 <b>Цена:</b> <b>$5.00</b> / шт.\n"
+                "📦 <b>Минимальный заказ:</b> 5 шт.\n\n"
+                "🪙 <b>Оплата:</b> Только криптовалюта"
+            ),
+        },
+    },
+    "prompt": {
+        "btn": {"en": "4. Prompt", "ru": "4. Промпт (Prompt)"},
+        "title": "🧠 <b>Unique ChatGPT Limit-Bypass Prompt</b>",
+        "min_qty": 1,
+        "desc": {
+            "en": (
+                "🧠 <b>Unique ChatGPT Limit-Bypass Prompt</b>\n\n"
+                "🔑 <b>Format:</b> Exclusive prompt that lets you use ChatGPT without spending message limits\n"
+                "💰 <b>Price:</b> <b>$2</b> each\n\n"
+                "🪙 <b>Payment:</b> Crypto payments only"
+            ),
+            "ru": (
+                "🧠 <b>Уникальный промпт для обхода лимитов ChatGPT</b>\n\n"
+                "🔑 <b>Формат:</b> Эксклюзивный промпт, позволяющий пользоваться ChatGPT без траты лимитов\n"
+                "💰 <b>Цена:</b> <b>$2</b> / шт.\n\n"
+                "🪙 <b>Оплата:</b> Только криптовалюта"
+            ),
+        },
+    },
+}
+
 def calculate_price(prod_key: str, qty: int) -> tuple[float, float]:
-    """Возвращает (цена_за_штуку, итоговая_сумма)"""
     if prod_key == "gpt_plus":
         if qty >= 25:
             unit = 4.0
@@ -103,119 +236,124 @@ class OrderState(StatesGroup):
     waiting_for_wallet = State()
     waiting_for_hash = State()
 
-def main_menu_kb() -> InlineKeyboardMarkup:
+def main_menu_kb(lang: str) -> InlineKeyboardMarkup:
     buttons = [
-        [InlineKeyboardButton(text=item["btn"], callback_data=f"prod:{key}")]
+        [InlineKeyboardButton(text=item["btn"][lang], callback_data=f"prod:{key}")]
         for key, item in PRODUCTS.items()
     ]
+    next_lang = "ru" if lang == "en" else "en"
+    buttons.append(
+        [InlineKeyboardButton(text=TEXTS[lang]["switch_lang_btn"], callback_data=f"set_lang:{next_lang}")]
+    )
     return InlineKeyboardMarkup(inline_keyboard=buttons)
 
-def product_kb(prod_key: str) -> InlineKeyboardMarkup:
+def product_kb(prod_key: str, lang: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="🛒 Buy Now", callback_data=f"buy:{prod_key}")],
-            [InlineKeyboardButton(text="🔙 Back", callback_data="back_main")],
+            [InlineKeyboardButton(text=TEXTS[lang]["buy_btn"], callback_data=f"buy:{prod_key}")],
+            [InlineKeyboardButton(text=TEXTS[lang]["back_btn"], callback_data="back_main")],
         ]
     )
 
-def confirm_kb(prod_key: str) -> InlineKeyboardMarkup:
+def confirm_kb(prod_key: str, lang: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [
-                InlineKeyboardButton(text="🟢 Yes", callback_data="confirm_yes"),
-                InlineKeyboardButton(text="🔴 No", callback_data=f"prod:{prod_key}"),
+                InlineKeyboardButton(text=TEXTS[lang]["yes_btn"], callback_data="confirm_yes"),
+                InlineKeyboardButton(text=TEXTS[lang]["no_btn"], callback_data=f"prod:{prod_key}"),
             ]
         ]
     )
 
-WELCOME_TEXT = (
-    "👋 <b>Hello!</b>\n\n"
-    "Welcome to our digital goods store. Crypto payments only.\n\n"
-    "🛍 <b>What are you looking for?</b> Choose from the buttons below:"
-)
-
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message, state: FSMContext):
     await state.clear()
+    lang = get_lang(message.from_user.id)
     if message.from_user.id == OWNER_ID:
         await message.answer(
             "👑 <b>Admin Mode Active</b>\n\n"
-            "1️⃣ Когда клиент выберет количество и нажмёт <b>Yes</b>, тебе придёт заявка.\n"
+            "1️⃣ Когда клиент выберет количество и нажмёт <b>Yes / Да</b>, тебе придёт заявка.\n"
             "2️⃣ Сделай <b>Reply</b> на заявку и скинь адрес кошелька — бот сам попросит у клиента хэш.\n"
             "3️⃣ Когда клиент скинет хэш/скрин, сделай <b>Reply</b> на сообщение с хэшем и отправь файл/товар."
         )
-    await message.answer(WELCOME_TEXT, reply_markup=main_menu_kb())
+    await message.answer(TEXTS[lang]["welcome"], reply_markup=main_menu_kb(lang))
+
+@dp.callback_query(F.data.startswith("set_lang:"))
+async def switch_language(callback: types.CallbackQuery, state: FSMContext):
+    await state.clear()
+    new_lang = callback.data.split(":")[1]
+    user_langs[callback.from_user.id] = new_lang
+    await callback.message.edit_text(TEXTS[new_lang]["welcome"], reply_markup=main_menu_kb(new_lang))
+    await callback.answer()
 
 @dp.callback_query(F.data == "back_main")
 async def back_to_main(callback: types.CallbackQuery, state: FSMContext):
     await state.clear()
-    await callback.message.edit_text(WELCOME_TEXT, reply_markup=main_menu_kb())
+    lang = get_lang(callback.from_user.id)
+    await callback.message.edit_text(TEXTS[lang]["welcome"], reply_markup=main_menu_kb(lang))
     await callback.answer()
 
 @dp.callback_query(F.data.startswith("prod:"))
 async def show_product(callback: types.CallbackQuery, state: FSMContext):
     await state.clear()
+    lang = get_lang(callback.from_user.id)
     prod_key = callback.data.split(":")[1]
     product = PRODUCTS[prod_key]
-    await callback.message.edit_text(product["desc"], reply_markup=product_kb(prod_key))
+    await callback.message.edit_text(product["desc"][lang], reply_markup=product_kb(prod_key, lang))
     await callback.answer()
 
-# --- ЗАПРОС КОЛИЧЕСТВА ПОСЛЕ НАЖАТИЯ BUY NOW ---
 @dp.callback_query(F.data.startswith("buy:"))
 async def ask_quantity(callback: types.CallbackQuery, state: FSMContext):
+    lang = get_lang(callback.from_user.id)
     prod_key = callback.data.split(":")[1]
     product = PRODUCTS[prod_key]
 
     await state.set_state(OrderState.waiting_for_qty)
     await state.update_data(prod_key=prod_key)
 
-    min_note = f"\n⚠️ <b>Minimum order:</b> {product['min_qty']} units" if product["min_qty"] > 1 else ""
+    min_note = TEXTS[lang]["min_note"].format(min_qty=product["min_qty"]) if product["min_qty"] > 1 else ""
     back_kb = InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text="🔙 Back", callback_data=f"prod:{prod_key}")]]
+        inline_keyboard=[[InlineKeyboardButton(text=TEXTS[lang]["back_btn"], callback_data=f"prod:{prod_key}")]]
     )
 
     await callback.message.edit_text(
-        f"{product['title']}\n\n"
-        f"🔢 <b>How many units do you want to buy?</b>\n"
-        f"Please send a number in this chat.{min_note}",
+        TEXTS[lang]["ask_qty"].format(title=product["title"], min_note=min_note),
         reply_markup=back_kb,
     )
     await callback.answer()
 
-# --- ПРОВЕРКА КОЛИЧЕСТВА И ПОКАЗ ПОДТВЕРЖДЕНИЯ ---
 @dp.message(OrderState.waiting_for_qty)
 async def process_quantity(message: types.Message, state: FSMContext):
+    lang = get_lang(message.from_user.id)
     data = await state.get_data()
     prod_key = data.get("prod_key")
     product = PRODUCTS[prod_key]
 
     if not message.text or not message.text.strip().isdigit():
-        await message.answer("❌ Please enter a valid number (e.g. <code>5</code> or <code>10</code>).")
+        await message.answer(TEXTS[lang]["invalid_qty"])
         return
 
     qty = int(message.text.strip())
     min_qty = product["min_qty"]
 
     if qty < min_qty:
-        await message.answer(f"⚠️ Minimum order for {product['title']} is <b>{min_qty} units</b>. Please enter {min_qty} or more:")
+        await message.answer(TEXTS[lang]["min_qty_err"].format(title=product["title"], min_qty=min_qty))
         return
 
     unit_price, total_price = calculate_price(prod_key, qty)
     await state.update_data(qty=qty, unit_price=unit_price, total_price=total_price)
 
-    text = (
-        "⚠️ <b>Order Confirmation</b>\n\n"
-        f"📦 <b>Product:</b> {product['title']}\n"
-        f"🔢 <b>Quantity:</b> {qty} units\n"
-        f"💵 <b>Unit price:</b> ${fmt_price(unit_price)}\n"
-        f"💰 <b>Total to pay:</b> <b>${fmt_price(total_price)}</b>\n\n"
-        "Are you sure you want to confirm this order?"
+    text = TEXTS[lang]["confirm_order"].format(
+        title=product["title"],
+        qty=qty,
+        unit_price=fmt_price(unit_price),
+        total_price=fmt_price(total_price),
     )
-    await message.answer(text, reply_markup=confirm_kb(prod_key))
+    await message.answer(text, reply_markup=confirm_kb(prod_key, lang))
 
-# --- 1. КЛИЕНТ ПОДТВЕРДИЛ ЗАКАЗ (YES) ---
 @dp.callback_query(F.data == "confirm_yes")
 async def order_confirmed(callback: types.CallbackQuery, state: FSMContext):
+    lang = get_lang(callback.from_user.id)
     data = await state.get_data()
     prod_key = data.get("prod_key")
     qty = data.get("qty")
@@ -223,7 +361,7 @@ async def order_confirmed(callback: types.CallbackQuery, state: FSMContext):
     total_price = data.get("total_price")
 
     if not prod_key or not qty:
-        await callback.answer("Session expired, please start again.", show_alert=True)
+        await callback.answer(TEXTS[lang]["session_expired"], show_alert=True)
         return
 
     product = PRODUCTS[prod_key]
@@ -233,14 +371,14 @@ async def order_confirmed(callback: types.CallbackQuery, state: FSMContext):
     await state.set_state(OrderState.waiting_for_wallet)
 
     cancel_kb = InlineKeyboardMarkup(
-        inline_keyboard=[[InlineKeyboardButton(text="🔙 Cancel Order", callback_data="back_main")]]
+        inline_keyboard=[[InlineKeyboardButton(text=TEXTS[lang]["cancel_btn"], callback_data="back_main")]]
     )
     await callback.message.edit_text(
-        "⏳ <b>Order Created!</b>\n\n"
-        f"📦 <b>Item:</b> {product['title']}\n"
-        f"🔢 <b>Quantity:</b> {qty} units\n"
-        f"💰 <b>Total:</b> <b>${fmt_price(total_price)}</b>\n\n"
-        "Please wait a moment — our manager is preparing the crypto wallet address for your payment and will send it right here.",
+        TEXTS[lang]["order_created"].format(
+            title=product["title"],
+            qty=qty,
+            total_price=fmt_price(total_price),
+        ),
         reply_markup=cancel_kb,
     )
 
@@ -248,6 +386,7 @@ async def order_confirmed(callback: types.CallbackQuery, state: FSMContext):
         "🆕 <b>NEW ORDER (STEP 1: SEND WALLET)</b>\n\n"
         f"👤 <b>Client:</b> {user.full_name} ({username})\n"
         f"🆔 <b>User ID:</b> <code>{user.id}</code>\n"
+        f"🌐 <b>Language:</b> {lang.upper()}\n"
         f"📦 <b>Product:</b> {product['title']}\n"
         f"🔢 <b>Quantity:</b> {qty} units (${fmt_price(unit_price)} each)\n"
         f"💰 <b>Total:</b> <b>${fmt_price(total_price)}</b>\n\n"
@@ -256,9 +395,9 @@ async def order_confirmed(callback: types.CallbackQuery, state: FSMContext):
     await bot.send_message(chat_id=OWNER_ID, text=admin_msg)
     await callback.answer()
 
-# --- 2. КЛИЕНТ ОТПРАВЛЯЕТ ХЭШ / СКРИНШОТ ---
 @dp.message(OrderState.waiting_for_hash)
 async def receive_payment_proof(message: types.Message, state: FSMContext):
+    lang = get_lang(message.from_user.id)
     data = await state.get_data()
     prod_key = data.get("prod_key")
     qty = data.get("qty", "?")
@@ -273,6 +412,7 @@ async def receive_payment_proof(message: types.Message, state: FSMContext):
         "💸 <b>PAYMENT HASH RECEIVED (STEP 2: SEND PRODUCT)</b>\n\n"
         f"👤 <b>Client:</b> {user.full_name} ({username})\n"
         f"🆔 <b>User ID:</b> <code>{user.id}</code>\n"
+        f"🌐 <b>Language:</b> {lang.upper()}\n"
         f"📦 <b>Product:</b> {prod_title}\n"
         f"🔢 <b>Quantity:</b> {qty} units\n"
         f"💰 <b>Total:</b> <b>${fmt_price(total_price)}</b>\n\n"
@@ -282,13 +422,9 @@ async def receive_payment_proof(message: types.Message, state: FSMContext):
     await bot.send_message(chat_id=OWNER_ID, text=admin_header)
     await message.forward(chat_id=OWNER_ID)
 
-    await message.answer(
-        "✅ <b>Thank you! Your transaction details have been received.</b>\n\n"
-        "⏳ We are verifying your payment. Your product will be delivered right here in this chat shortly!"
-    )
+    await message.answer(TEXTS[lang]["hash_received"])
     await state.clear()
 
-# --- 3. ОБРАБОТКА REPLY ОТ АДМИНА (И ДЛЯ КОШЕЛЬКА, И ДЛЯ ТОВАРА) ---
 @dp.message(F.from_user.id == OWNER_ID, F.reply_to_message)
 async def admin_reply_handler(message: types.Message):
     replied_text = message.reply_to_message.text or message.reply_to_message.caption or ""
@@ -301,6 +437,7 @@ async def admin_reply_handler(message: types.Message):
         return
 
     client_id = int(match.group(1))
+    client_lang = get_lang(client_id)
     client_state = FSMContext(
         storage=storage,
         key=StorageKey(bot_id=bot.id, chat_id=client_id, user_id=client_id),
@@ -310,12 +447,12 @@ async def admin_reply_handler(message: types.Message):
         if "STEP 1: SEND WALLET" in replied_text:
             await bot.send_message(
                 chat_id=client_id,
-                text="💳 <b>Payment Wallet Details:</b>",
+                text=TEXTS[client_lang]["wallet_header"],
             )
             await message.copy_to(chat_id=client_id)
             await bot.send_message(
                 chat_id=client_id,
-                text="📩 <b>After completing the transfer, please send your transaction hash (TXID) or a screenshot directly to this chat.</b>",
+                text=TEXTS[client_lang]["wallet_footer"],
             )
             await client_state.set_state(OrderState.waiting_for_hash)
             await message.answer(f"✅ Кошелёк отправлен клиенту (ID: <code>{client_id}</code>). Бот ждёт от него хэш!")
@@ -327,7 +464,6 @@ async def admin_reply_handler(message: types.Message):
     except Exception as e:
         await message.answer(f"❌ Ошибка при отправке клиенту: <code>{e}</code>")
 
-# --- МИНИ-СЕРВЕР ДЛЯ RENDER WEB SERVICE ---
 async def health_check(request):
     return web.Response(text="Bot is running!")
 
