@@ -9,6 +9,7 @@ from aiogram.enums import ParseMode
 from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
+from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
@@ -21,13 +22,8 @@ if not BOT_TOKEN or not OWNER_ID:
     raise ValueError("Не заданы переменные окружения BOT_TOKEN или OWNER_ID!")
 
 bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
-dp = Dispatcher(storage=MemoryStorage())
-
-WALLETS_TEXT = (
-    "• <b>USDT (TRC20):</b> <code>TYourTRC20WalletAddressHere</code>\n"
-    "• <b>USDT (BEP20):</b> <code>0xYourBEP20WalletAddressHere</code>\n"
-    "• <b>TON:</b> <code>UQYourTONWalletAddressHere</code>"
-)
+storage = MemoryStorage()
+dp = Dispatcher(storage=storage)
 
 PRODUCTS = {
     "gpt_plus": {
@@ -82,6 +78,7 @@ PRODUCTS = {
 }
 
 class OrderState(StatesGroup):
+    waiting_for_wallet = State()
     waiting_for_hash = State()
 
 def main_menu_kb() -> InlineKeyboardMarkup:
@@ -122,8 +119,9 @@ async def cmd_start(message: types.Message, state: FSMContext):
     if message.from_user.id == OWNER_ID:
         await message.answer(
             "👑 <b>Admin Mode Active</b>\n\n"
-            "When a customer submits a transaction hash, you will receive a notification here.\n"
-            "To send the product or reply to the customer, simply <b>Reply (Ответить)</b> to the order message from the bot."
+            "1️⃣ Когда клиент нажмёт <b>Yes</b>, тебе придёт заявка.\n"
+            "2️⃣ Сделай <b>Reply</b> на заявку и скинь адрес кошелька — бот сам переведёт клиента в режим отправки хэша.\n"
+            "3️⃣ Когда клиент скинет хэш/скрин, сделай <b>Reply</b> на сообщение с хэшем и отправь файл/товар."
         )
     await message.answer(WELCOME_TEXT, reply_markup=main_menu_kb())
 
@@ -152,28 +150,42 @@ async def confirm_purchase(callback: types.CallbackQuery):
     await callback.message.edit_text(text, reply_markup=confirm_kb(prod_key))
     await callback.answer()
 
+# --- 1. КЛИЕНТ ПОДТВЕРДИЛ ЗАКАЗ (YES) ---
 @dp.callback_query(F.data.startswith("confirm_yes:"))
-async def start_manual_payment(callback: types.CallbackQuery, state: FSMContext):
+async def order_confirmed(callback: types.CallbackQuery, state: FSMContext):
     prod_key = callback.data.split(":")[1]
     product = PRODUCTS[prod_key]
+    user = callback.from_user
+    username = f"@{user.username}" if user.username else "No username"
 
-    await state.set_state(OrderState.waiting_for_hash)
+    await state.set_state(OrderState.waiting_for_wallet)
     await state.update_data(prod_key=prod_key)
 
-    pay_text = (
-        "💳 <b>Payment Details</b>\n\n"
-        f"📦 <b>Item:</b> {product['title']}\n"
-        f"💰 <b>Amount to pay:</b> <code>${product['price']}</code>\n\n"
-        "Send the exact amount in crypto to one of the wallets below:\n\n"
-        f"{WALLETS_TEXT}\n\n"
-        "📩 <b>After payment, please send your transaction hash (TXID) or a payment screenshot directly to this chat.</b>"
-    )
+    # Сообщение клиенту
     cancel_kb = InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text="🔙 Cancel Order", callback_data="back_main")]]
     )
-    await callback.message.edit_text(pay_text, reply_markup=cancel_kb)
+    await callback.message.edit_text(
+        "⏳ <b>Order Created!</b>\n\n"
+        f"📦 <b>Item:</b> {product['title']}\n"
+        f"💰 <b>Price:</b> ${product['price']}\n\n"
+        "Please wait a moment — our manager is preparing the crypto wallet address for your payment and will send it right here.",
+        reply_markup=cancel_kb,
+    )
+
+    # Уведомление админу (этап 1: нужно скинуть кошелёк)
+    admin_msg = (
+        "🆕 <b>NEW ORDER (STEP 1: SEND WALLET)</b>\n\n"
+        f"👤 <b>Client:</b> {user.full_name} ({username})\n"
+        f"🆔 <b>User ID:</b> <code>{user.id}</code>\n"
+        f"📦 <b>Product:</b> {product['title']}\n"
+        f"💰 <b>Price:</b> ${product['price']}\n\n"
+        "👇 <i>Сделай Reply на это сообщение и отправь кошелёк для оплаты:</i>"
+    )
+    await bot.send_message(chat_id=OWNER_ID, text=admin_msg)
     await callback.answer()
 
+# --- 2. КЛИЕНТ ОТПРАВЛЯЕТ ХЭШ / СКРИНШОТ ---
 @dp.message(OrderState.waiting_for_hash)
 async def receive_payment_proof(message: types.Message, state: FSMContext):
     data = await state.get_data()
@@ -182,38 +194,68 @@ async def receive_payment_proof(message: types.Message, state: FSMContext):
 
     user = message.from_user
     username = f"@{user.username}" if user.username else "No username"
+    prod_title = product["title"] if product else "Unknown"
+    prod_price = product["price"] if product else "?"
 
+    # Уведомление админу (этап 2: пришёл хэш, нужно выдать товар)
     admin_header = (
-        "🚨 <b>NEW ORDER / PAYMENT SUBMITTED</b>\n\n"
+        "💸 <b>PAYMENT HASH RECEIVED (STEP 2: SEND PRODUCT)</b>\n\n"
         f"👤 <b>Client:</b> {user.full_name} ({username})\n"
         f"🆔 <b>User ID:</b> <code>{user.id}</code>\n"
-        f"📦 <b>Product:</b> {product['title']}\n"
-        f"💰 <b>Price:</b> ${product['price']}\n\n"
-        "👇 <i>Reply (Ответить) to THIS message to send the product/reply to the client:</i>"
+        f"📦 <b>Product:</b> {prod_title}\n"
+        f"💰 <b>Price:</b> ${prod_price}\n\n"
+        "👇 <i>Сделай Reply на ЭТО сообщение и отправь файл/данные товара:</i>"
     )
 
     await bot.send_message(chat_id=OWNER_ID, text=admin_header)
     await message.forward(chat_id=OWNER_ID)
 
     await message.answer(
-        "✅ <b>Thank you! Your payment details have been received.</b>\n\n"
-        "⏳ We are verifying your transaction. Your order will be delivered right here in this chat shortly!"
+        "✅ <b>Thank you! Your transaction details have been received.</b>\n\n"
+        "⏳ We are verifying your payment. Your product will be delivered right here in this chat shortly!"
     )
     await state.clear()
 
+# --- 3. ОБРАБОТКА REPLY ОТ АДМИНА (И ДЛЯ КОШЕЛЬКА, И ДЛЯ ТОВАРА) ---
 @dp.message(F.from_user.id == OWNER_ID, F.reply_to_message)
-async def admin_reply_to_client(message: types.Message):
+async def admin_reply_handler(message: types.Message):
     replied_text = message.reply_to_message.text or message.reply_to_message.caption or ""
     match = re.search(r"User ID:\s*(\d+)", replied_text)
 
     if not match:
-        await message.answer("⚠️ Не удалось найти User ID клиента. Отвечай (Reply) именно на сообщение бота со строкой <code>User ID: ...</code>.")
+        await message.answer(
+            "⚠️ Не найден <code>User ID</code>. Делай Reply именно на карточку от бота, где есть строка <code>User ID: ...</code>."
+        )
         return
 
     client_id = int(match.group(1))
+    client_state = FSMContext(
+        storage=storage,
+        key=StorageKey(bot_id=bot.id, chat_id=client_id, user_id=client_id),
+    )
+
     try:
-        await message.copy_to(chat_id=client_id)
-        await message.answer(f"✅ Сообщение успешно отправлено клиенту (ID: <code>{client_id}</code>)!")
+        # Если это ответ на STEP 1 (отправка кошелька клиенту)
+        if "STEP 1: SEND WALLET" in replied_text:
+            await bot.send_message(
+                chat_id=client_id,
+                text="💳 <b>Payment Wallet Details:</b>",
+            )
+            await message.copy_to(chat_id=client_id)
+            await bot.send_message(
+                chat_id=client_id,
+                text="📩 <b>After completing the transfer, please send your transaction hash (TXID) or a screenshot directly to this chat.</b>",
+            )
+            # Переводим клиента в режим ожидания хэша
+            await client_state.set_state(OrderState.waiting_for_hash)
+            await message.answer(f"✅ Кошелёк отправлен клиенту (ID: <code>{client_id}</code>). Бот ждёт от него хэш!")
+
+        # Если это ответ на STEP 2 (выдача товара клиенту)
+        else:
+            await message.copy_to(chat_id=client_id)
+            await client_state.clear()
+            await message.answer(f"✅ Товар/файл успешно доставлен клиенту (ID: <code>{client_id}</code>)!")
+
     except Exception as e:
         await message.answer(f"❌ Ошибка при отправке клиенту: <code>{e}</code>")
 
