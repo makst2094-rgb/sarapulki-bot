@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import re
+from pathlib import Path
 from aiohttp import web
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.client.default import DefaultBotProperties
@@ -11,7 +12,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.base import StorageKey
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup, InputMediaPhoto
 
 logging.basicConfig(level=logging.INFO)
 
@@ -25,13 +26,36 @@ bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTM
 storage = MemoryStorage()
 dp = Dispatcher(storage=storage)
 
-# Хранилище выбранного языка пользователей (по умолчанию 'en')
 user_langs: dict[int, str] = {}
+photo_cache: dict[str, str] = {}
+
+BASE_DIR = Path(__file__).resolve().parent
+IMAGES_DIR = BASE_DIR / "images"
 
 def get_lang(user_id: int) -> str:
     return user_langs.get(user_id, "en")
 
-# --- СЛОВАРЬ ПЕРЕВОДОВ ---
+def find_image_path(key: str) -> Path | None:
+    """Ищет картинку по имени key с любым расширением (.png, .jpg, .jpeg, .webp) без учёта регистра."""
+    if not IMAGES_DIR.exists():
+        logging.warning(f"Папка с картинками не найдена: {IMAGES_DIR}")
+        return None
+    allowed_exts = {".png", ".jpg", ".jpeg", ".webp"}
+    for file in IMAGES_DIR.iterdir():
+        if file.is_file() and file.stem.lower() == key.lower() and file.suffix.lower() in allowed_exts:
+            return file
+    logging.warning(f"Файл для '{key}' не найден в {IMAGES_DIR}. Доступные файлы: {[f.name for f in IMAGES_DIR.iterdir()]}")
+    return None
+
+def get_photo_source(key: str):
+    """Возвращает file_id из кэша или FSInputFile с диска."""
+    if key in photo_cache:
+        return photo_cache[key]
+    path = find_image_path(key)
+    if path:
+        return FSInputFile(path)
+    return None
+
 TEXTS = {
     "en": {
         "welcome": (
@@ -265,32 +289,73 @@ def confirm_kb(prod_key: str, lang: str) -> InlineKeyboardMarkup:
         ]
     )
 
+async def send_screen(target: types.Message | types.CallbackQuery, image_key: str, text: str, reply_markup: InlineKeyboardMarkup):
+    photo = get_photo_source(image_key)
+
+    if isinstance(target, types.Message):
+        if photo:
+            sent = await target.answer_photo(photo=photo, caption=text, reply_markup=reply_markup)
+            if sent.photo and image_key not in photo_cache:
+                photo_cache[image_key] = sent.photo[-1].file_id
+        else:
+            await target.answer(text=text, reply_markup=reply_markup)
+        return
+
+    msg = target.message
+    if photo:
+        if msg.photo:
+            edited = await msg.edit_media(
+                media=InputMediaPhoto(media=photo, caption=text, parse_mode=ParseMode.HTML),
+                reply_markup=reply_markup,
+            )
+            if edited and edited.photo and image_key not in photo_cache:
+                photo_cache[image_key] = edited.photo[-1].file_id
+        else:
+            await msg.delete()
+            sent = await msg.answer_photo(photo=photo, caption=text, reply_markup=reply_markup)
+            if sent.photo and image_key not in photo_cache:
+                photo_cache[image_key] = sent.photo[-1].file_id
+    else:
+        if msg.photo:
+            await msg.delete()
+            await msg.answer(text=text, reply_markup=reply_markup)
+        else:
+            await msg.edit_text(text=text, reply_markup=reply_markup)
+
+async def edit_screen_text(callback: types.CallbackQuery, text: str, reply_markup: InlineKeyboardMarkup):
+    if callback.message.photo:
+        await callback.message.edit_caption(caption=text, reply_markup=reply_markup)
+    else:
+        await callback.message.edit_text(text=text, reply_markup=reply_markup)
+
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message, state: FSMContext):
     await state.clear()
     lang = get_lang(message.from_user.id)
     if message.from_user.id == OWNER_ID:
+        found = [k for k in ("welcome", "gpt_plus", "codex_cdk", "gpt_business", "prompt") if find_image_path(k)]
         await message.answer(
-            "👑 <b>Admin Mode Active</b>\n\n"
+            "👑 <b>Admin Mode Active</b>\n"
+            f"🖼 <b>Найдено баннеров в папке images:</b> {len(found)} из 5 ({', '.join(found) or 'нет'})\n\n"
             "1️⃣ Когда клиент выберет количество и нажмёт <b>Yes / Да</b>, тебе придёт заявка.\n"
             "2️⃣ Сделай <b>Reply</b> на заявку и скинь адрес кошелька — бот сам попросит у клиента хэш.\n"
             "3️⃣ Когда клиент скинет хэш/скрин, сделай <b>Reply</b> на сообщение с хэшем и отправь файл/товар."
         )
-    await message.answer(TEXTS[lang]["welcome"], reply_markup=main_menu_kb(lang))
+    await send_screen(message, "welcome", TEXTS[lang]["welcome"], main_menu_kb(lang))
 
 @dp.callback_query(F.data.startswith("set_lang:"))
 async def switch_language(callback: types.CallbackQuery, state: FSMContext):
     await state.clear()
     new_lang = callback.data.split(":")[1]
     user_langs[callback.from_user.id] = new_lang
-    await callback.message.edit_text(TEXTS[new_lang]["welcome"], reply_markup=main_menu_kb(new_lang))
+    await edit_screen_text(callback, TEXTS[new_lang]["welcome"], main_menu_kb(new_lang))
     await callback.answer()
 
 @dp.callback_query(F.data == "back_main")
 async def back_to_main(callback: types.CallbackQuery, state: FSMContext):
     await state.clear()
     lang = get_lang(callback.from_user.id)
-    await callback.message.edit_text(TEXTS[lang]["welcome"], reply_markup=main_menu_kb(lang))
+    await send_screen(callback, "welcome", TEXTS[lang]["welcome"], main_menu_kb(lang))
     await callback.answer()
 
 @dp.callback_query(F.data.startswith("prod:"))
@@ -299,7 +364,7 @@ async def show_product(callback: types.CallbackQuery, state: FSMContext):
     lang = get_lang(callback.from_user.id)
     prod_key = callback.data.split(":")[1]
     product = PRODUCTS[prod_key]
-    await callback.message.edit_text(product["desc"][lang], reply_markup=product_kb(prod_key, lang))
+    await send_screen(callback, prod_key, product["desc"][lang], product_kb(prod_key, lang))
     await callback.answer()
 
 @dp.callback_query(F.data.startswith("buy:"))
@@ -316,9 +381,10 @@ async def ask_quantity(callback: types.CallbackQuery, state: FSMContext):
         inline_keyboard=[[InlineKeyboardButton(text=TEXTS[lang]["back_btn"], callback_data=f"prod:{prod_key}")]]
     )
 
-    await callback.message.edit_text(
+    await edit_screen_text(
+        callback,
         TEXTS[lang]["ask_qty"].format(title=product["title"], min_note=min_note),
-        reply_markup=back_kb,
+        back_kb,
     )
     await callback.answer()
 
@@ -373,13 +439,14 @@ async def order_confirmed(callback: types.CallbackQuery, state: FSMContext):
     cancel_kb = InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text=TEXTS[lang]["cancel_btn"], callback_data="back_main")]]
     )
-    await callback.message.edit_text(
+    await edit_screen_text(
+        callback,
         TEXTS[lang]["order_created"].format(
             title=product["title"],
             qty=qty,
             total_price=fmt_price(total_price),
         ),
-        reply_markup=cancel_kb,
+        cancel_kb,
     )
 
     admin_msg = (
