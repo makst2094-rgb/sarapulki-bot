@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import re
+from aiohttp import web
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
@@ -11,10 +12,8 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
 
-# Настройка логирования
 logging.basicConfig(level=logging.INFO)
 
-# Получаем переменные окружения из Render
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 OWNER_ID = int(os.getenv("OWNER_ID", 0))
 
@@ -24,14 +23,12 @@ if not BOT_TOKEN or not OWNER_ID:
 bot = Bot(token=BOT_TOKEN, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
 dp = Dispatcher(storage=MemoryStorage())
 
-# --- ТВОИ КРИПТО-КОШЕЛЬКИ (впиши свои адреса вместо заглушек) ---
 WALLETS_TEXT = (
     "• <b>USDT (TRC20):</b> <code>TYourTRC20WalletAddressHere</code>\n"
     "• <b>USDT (BEP20):</b> <code>0xYourBEP20WalletAddressHere</code>\n"
     "• <b>TON:</b> <code>UQYourTONWalletAddressHere</code>"
 )
 
-# --- КАТАЛОГ ТОВАРОВ ---
 PRODUCTS = {
     "gpt_plus": {
         "btn": "1. ChatGPT Plus",
@@ -84,11 +81,9 @@ PRODUCTS = {
     },
 }
 
-# --- СОСТОЯНИЯ (FSM) ---
 class OrderState(StatesGroup):
     waiting_for_hash = State()
 
-# --- КЛАВИАТУРЫ ---
 def main_menu_kb() -> InlineKeyboardMarkup:
     buttons = [
         [InlineKeyboardButton(text=item["btn"], callback_data=f"prod:{key}")]
@@ -114,15 +109,12 @@ def confirm_kb(prod_key: str) -> InlineKeyboardMarkup:
         ]
     )
 
-# --- ТЕКСТ ПРИВЕТСТВИЯ ---
 WELCOME_TEXT = (
     "👋 <b>Hello!</b>\n\n"
     "Welcome to our digital goods store with instant auto-delivery. "
     "Pay directly from your wallet — your order will arrive right here in this chat within seconds.\n\n"
     "🛍 <b>What are you looking for?</b> Choose from the buttons below:"
 )
-
-# --- ОБРАБОТЧИКИ ---
 
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message, state: FSMContext):
@@ -182,7 +174,6 @@ async def start_manual_payment(callback: types.CallbackQuery, state: FSMContext)
     await callback.message.edit_text(pay_text, reply_markup=cancel_kb)
     await callback.answer()
 
-# --- ПРИЁМ ХЭША / СКРИНШОТА ОТ КЛИЕНТА ---
 @dp.message(OrderState.waiting_for_hash)
 async def receive_payment_proof(message: types.Message, state: FSMContext):
     data = await state.get_data()
@@ -201,19 +192,15 @@ async def receive_payment_proof(message: types.Message, state: FSMContext):
         "👇 <i>Reply (Ответить) to THIS message to send the product/reply to the client:</i>"
     )
 
-    # Отправляем карточку заказа админу
     await bot.send_message(chat_id=OWNER_ID, text=admin_header)
-    # Пересылаем сам хэш или скриншот от клиента
     await message.forward(chat_id=OWNER_ID)
 
-    # Отвечаем клиенту
     await message.answer(
         "✅ <b>Thank you! Your payment details have been received.</b>\n\n"
         "⏳ We are verifying your transaction. Your order will be delivered right here in this chat shortly!"
     )
     await state.clear()
 
-# --- ОТВЕТ АДМИНА КЛИЕНТУ ЧЕРЕЗ REPLY ---
 @dp.message(F.from_user.id == OWNER_ID, F.reply_to_message)
 async def admin_reply_to_client(message: types.Message):
     replied_text = message.reply_to_message.text or message.reply_to_message.caption or ""
@@ -225,13 +212,26 @@ async def admin_reply_to_client(message: types.Message):
 
     client_id = int(match.group(1))
     try:
-        # Копируем сообщение админа (текст, файл или фото) напрямую клиенту
         await message.copy_to(chat_id=client_id)
         await message.answer(f"✅ Сообщение успешно отправлено клиенту (ID: <code>{client_id}</code>)!")
     except Exception as e:
         await message.answer(f"❌ Ошибка при отправке клиенту: <code>{e}</code>")
 
+# --- МИНИ-СЕРВЕР ДЛЯ RENDER WEB SERVICE ---
+async def health_check(request):
+    return web.Response(text="Bot is running!")
+
+async def start_web_server():
+    app = web.Application()
+    app.router.add_get("/", health_check)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    port = int(os.getenv("PORT", 10000))
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+
 async def main():
+    await start_web_server()
     await bot.delete_webhook(drop_pending_updates=True)
     await dp.start_polling(bot)
 
