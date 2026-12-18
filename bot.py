@@ -38,17 +38,14 @@ def get_lang(user_id: int) -> str:
 def find_image_path(key: str) -> Path | None:
     """Ищет картинку по имени key с любым расширением (.png, .jpg, .jpeg, .webp) без учёта регистра."""
     if not IMAGES_DIR.exists():
-        logging.warning(f"Папка с картинками не найдена: {IMAGES_DIR}")
         return None
     allowed_exts = {".png", ".jpg", ".jpeg", ".webp"}
     for file in IMAGES_DIR.iterdir():
         if file.is_file() and file.stem.lower() == key.lower() and file.suffix.lower() in allowed_exts:
             return file
-    logging.warning(f"Файл для '{key}' не найден в {IMAGES_DIR}. Доступные файлы: {[f.name for f in IMAGES_DIR.iterdir()]}")
     return None
 
 def get_photo_source(key: str):
-    """Возвращает file_id из кэша или FSInputFile с диска."""
     if key in photo_cache:
         return photo_cache[key]
     path = find_image_path(key)
@@ -56,181 +53,178 @@ def get_photo_source(key: str):
         return FSInputFile(path)
     return None
 
+# --- ТЕКСТЫ В СТИЛЕ ЧЁРНО-БЕЛОГО МИНИМАЛИЗМА ---
 TEXTS = {
     "en": {
         "welcome": (
-            "👋 <b>Hello!</b>\n\n"
-            "Welcome to our digital goods store. Crypto payments only.\n\n"
-            "🛍 <b>What are you looking for?</b> Choose from the buttons below:"
+            "<b>NEXUS — DIGITAL STORE</b>\n"
+            "<code>────────────────────────</code>\n"
+            "Direct access to AI tools &amp; keys.\n"
+            "Payment: <b>Crypto only</b>\n\n"
+            "Select a product below:"
         ),
-        "switch_lang_btn": "🇷🇺 Русский",
-        "buy_btn": "🛒 Buy Now",
-        "back_btn": "🔙 Back",
-        "cancel_btn": "🔙 Cancel Order",
-        "yes_btn": "🟢 Yes",
-        "no_btn": "🔴 No",
+        "switch_lang_btn": "RU / EN",
+        "buy_btn": "▸ Buy Now",
+        "back_btn": "◂ Back",
+        "cancel_btn": "✕ Cancel Order",
+        "yes_btn": "✓ Confirm",
+        "no_btn": "✕ Cancel",
         "ask_qty": (
-            "{title}\n\n"
-            "🔢 <b>How many units do you want to buy?</b>\n"
-            "Please send a number in this chat.{min_note}"
+            "{title}\n"
+            "<code>────────────────────────</code>\n"
+            "Enter the desired quantity (number):"
         ),
-        "min_note": "\n⚠️ <b>Minimum order:</b> {min_qty} units",
-        "invalid_qty": "❌ Please enter a valid number (e.g. <code>5</code> or <code>10</code>).",
-        "min_qty_err": "⚠️ Minimum order for {title} is <b>{min_qty} units</b>. Please enter {min_qty} or more:",
+        "invalid_qty": "✕ Please enter a valid number (e.g. <code>5</code> or <code>10</code>).",
         "confirm_order": (
-            "⚠️ <b>Order Confirmation</b>\n\n"
-            "📦 <b>Product:</b> {title}\n"
-            "🔢 <b>Quantity:</b> {qty} units\n"
-            "💵 <b>Unit price:</b> ${unit_price}\n"
-            "💰 <b>Total to pay:</b> <b>${total_price}</b>\n\n"
-            "Are you sure you want to confirm this order?"
+            "<b>ORDER SUMMARY</b>\n"
+            "<code>────────────────────────</code>\n"
+            "▪ <b>Product:</b> {title}\n"
+            "▪ <b>Quantity:</b> {qty} pcs\n"
+            "▪ <b>Unit price:</b> ${unit_price}\n"
+            "▪ <b>Total:</b> <b>${total_price}</b>\n\n"
+            "Confirm your order?"
         ),
-        "session_expired": "Session expired, please start again.",
+        "session_expired": "Session expired. Please start again.",
         "order_created": (
-            "⏳ <b>Order Created!</b>\n\n"
-            "📦 <b>Item:</b> {title}\n"
-            "🔢 <b>Quantity:</b> {qty} units\n"
-            "💰 <b>Total:</b> <b>${total_price}</b>\n\n"
-            "Please wait a moment — our manager is preparing the crypto wallet address for your payment and will send it right here."
+            "<b>ORDER CREATED</b>\n"
+            "<code>────────────────────────</code>\n"
+            "▪ <b>Product:</b> {title}\n"
+            "▪ <b>Quantity:</b> {qty} pcs\n"
+            "▪ <b>Total:</b> <b>${total_price}</b>\n\n"
+            "Please wait. The manager is preparing a wallet address for your payment and will send it here shortly."
         ),
-        "wallet_header": "💳 <b>Payment Wallet Details:</b>",
-        "wallet_footer": "📩 <b>After completing the transfer, please send your transaction hash (TXID) or a screenshot directly to this chat.</b>",
+        "wallet_header": (
+            "<b>PAYMENT DETAILS</b>\n"
+            "<code>────────────────────────</code>"
+        ),
+        "wallet_footer": "Send your transaction hash (<b>TXID</b>) or a payment screenshot directly to this chat after transfer.",
         "hash_received": (
-            "✅ <b>Thank you! Your transaction details have been received.</b>\n\n"
-            "⏳ We are verifying your payment. Your product will be delivered right here in this chat shortly!"
+            "<b>PAYMENT SUBMITTED</b>\n"
+            "<code>────────────────────────</code>\n"
+            "Your transaction is being verified.\n"
+            "The product will be delivered right here shortly."
         ),
     },
     "ru": {
         "welcome": (
-            "👋 <b>Привет!</b>\n\n"
-            "Добро пожаловать в наш магазин цифровых товаров. Оплата только криптовалютой.\n\n"
-            "🛍 <b>Что вас интересует?</b> Выберите нужный раздел ниже:"
+            "<b>NEXUS — DIGITAL STORE</b>\n"
+            "<code>────────────────────────</code>\n"
+            "Прямой доступ к ИИ-инструментам и ключам.\n"
+            "Оплата: <b>Только криптовалюта</b>\n\n"
+            "Выберите позицию ниже:"
         ),
-        "switch_lang_btn": "🇬🇧 English",
-        "buy_btn": "🛒 Купить сейчас",
-        "back_btn": "🔙 Назад",
-        "cancel_btn": "🔙 Отменить заказ",
-        "yes_btn": "🟢 Да",
-        "no_btn": "🔴 Нет",
+        "switch_lang_btn": "EN / RU",
+        "buy_btn": "▸ Купить",
+        "back_btn": "◂ Назад",
+        "cancel_btn": "✕ Отменить заказ",
+        "yes_btn": "✓ Подтвердить",
+        "no_btn": "✕ Отмена",
         "ask_qty": (
-            "{title}\n\n"
-            "🔢 <b>Сколько штук вы хотите купить?</b>\n"
-            "Отправьте число в этот чат.{min_note}"
+            "{title}\n"
+            "<code>────────────────────────</code>\n"
+            "Введите нужное количество (числом):"
         ),
-        "min_note": "\n⚠️ <b>Минимальный заказ:</b> {min_qty} шт.",
-        "invalid_qty": "❌ Пожалуйста, введите корректное число (например: <code>5</code> или <code>10</code>).",
-        "min_qty_err": "⚠️ Минимальный заказ для {title} — <b>{min_qty} шт.</b> Пожалуйста, введите {min_qty} или больше:",
+        "invalid_qty": "✕ Введите корректное число (например: <code>5</code> или <code>10</code>).",
         "confirm_order": (
-            "⚠️ <b>Подтверждение заказа</b>\n\n"
-            "📦 <b>Товар:</b> {title}\n"
-            "🔢 <b>Количество:</b> {qty} шт.\n"
-            "💵 <b>Цена за шт.:</b> ${unit_price}\n"
-            "💰 <b>Итого к оплате:</b> <b>${total_price}</b>\n\n"
-            "Вы уверены, что хотите подтвердить этот заказ?"
+            "<b>ДЕТАЛИ ЗАКАЗА</b>\n"
+            "<code>────────────────────────</code>\n"
+            "▪ <b>Товар:</b> {title}\n"
+            "▪ <b>Количество:</b> {qty} шт.\n"
+            "▪ <b>Цена за шт.:</b> ${unit_price}\n"
+            "▪ <b>Итого:</b> <b>${total_price}</b>\n\n"
+            "Подтвердить оформление заказа?"
         ),
-        "session_expired": "Сессия истекла, пожалуйста, начните заново.",
+        "session_expired": "Сессия истекла. Начните заново.",
         "order_created": (
-            "⏳ <b>Заказ создан!</b>\n\n"
-            "📦 <b>Товар:</b> {title}\n"
-            "🔢 <b>Количество:</b> {qty} шт.\n"
-            "💰 <b>Итого:</b> <b>${total_price}</b>\n\n"
-            "Пожалуйста, подождите немного — менеджер уже готовит адрес крипто-кошелька для оплаты и отправит его прямо сюда."
+            "<b>ЗАКАЗ СОЗДАН</b>\n"
+            "<code>────────────────────────</code>\n"
+            "▪ <b>Товар:</b> {title}\n"
+            "▪ <b>Количество:</b> {qty} шт.\n"
+            "▪ <b>Итого:</b> <b>${total_price}</b>\n\n"
+            "Ожидайте — менеджер уже готовит адрес кошелька для оплаты и отправит его в этот чат."
         ),
-        "wallet_header": "💳 <b>Реквизиты кошелька для оплаты:</b>",
-        "wallet_footer": "📩 <b>После перевода отправьте хэш транзакции (TXID) или скриншот чека прямо в этот чат.</b>",
+        "wallet_header": (
+            "<b>РЕКВИЗИТЫ ДЛЯ ОПЛАТЫ</b>\n"
+            "<code>────────────────────────</code>"
+        ),
+        "wallet_footer": "Отправьте хэш транзакции (<b>TXID</b>) или скриншот перевода прямо в этот чат.",
         "hash_received": (
-            "✅ <b>Спасибо! Данные об оплате получены.</b>\n\n"
-            "⏳ Мы проверяем транзакцию. Ваш товар скоро придёт прямо в этот чат!"
+            "<b>ДАННЫЕ ПОЛУЧЕНЫ</b>\n"
+            "<code>────────────────────────</code>\n"
+            "Транзакция отправлена на проверку.\n"
+            "Товар придёт прямо в этот чат сразу после подтверждения."
         ),
     },
 }
 
 PRODUCTS = {
     "gpt_plus": {
-        "btn": {"en": "1. ChatGPT Plus", "ru": "1. ChatGPT Plus"},
-        "title": "🤖 <b>ChatGPT Plus</b>",
-        "min_qty": 1,
+        "btn": {"en": "01  ChatGPT Plus", "ru": "01  ChatGPT Plus"},
+        "title": "<b>ChatGPT Plus</b>",
         "desc": {
             "en": (
-                "🤖 <b>ChatGPT Plus</b>\n\n"
-                "🔑 <b>Format:</b> Ready-to-use account (1 month)\n"
-                "💰 <b>Pricing:</b>\n"
-                "• 1–9 units: <b>$6</b> each\n"
-                "• 10–24 units: <b>$5</b> each\n"
-                "• 25+ units: <b>$4</b> each\n\n"
-                "🪙 <b>Payment:</b> Crypto payments only"
+                "<b>CHATGPT PLUS</b>\n"
+                "<code>────────────────────────</code>\n"
+                "▪ <b>Format:</b> Ready account (1 month)\n"
+                "▪ <b>Payment:</b> Crypto only\n\n"
+                "<b>PRICING TIERS</b>\n"
+                "• 1–9 units — <b>$8.00</b> / unit\n"
+                "• 10–24 units — <b>$6.00</b> / unit\n"
+                "• 25+ units — <b>$4.00</b> / unit"
             ),
             "ru": (
-                "🤖 <b>ChatGPT Plus</b>\n\n"
-                "🔑 <b>Формат:</b> Готовый аккаунт (подписка 1 месяц)\n"
-                "💰 <b>Цены:</b>\n"
-                "• 1–9 шт.: <b>$6</b> / шт.\n"
-                "• 10–24 шт.: <b>$5</b> / шт.\n"
-                "• 25+ шт.: <b>$4</b> / шт.\n\n"
-                "🪙 <b>Оплата:</b> Только криптовалюта"
+                "<b>CHATGPT PLUS</b>\n"
+                "<code>────────────────────────</code>\n"
+                "▪ <b>Формат:</b> Готовый аккаунт (1 месяц)\n"
+                "▪ <b>Оплата:</b> Только криптовалюта\n\n"
+                "<b>ПРАЙС-ЛИСТ</b>\n"
+                "• 1–9 шт. — <b>$8.00</b> / шт.\n"
+                "• 10–24 шт. — <b>$6.00</b> / шт.\n"
+                "• 25+ шт. — <b>$4.00</b> / шт."
             ),
         },
     },
     "codex_cdk": {
-        "btn": {"en": "2. Codex Phone Verification CDK", "ru": "2. Codex Phone Verification CDK"},
-        "title": "🤖 <b>Codex Phone Verification CDK</b>",
-        "min_qty": 1,
+        "btn": {"en": "02  Codex Phone Verification CDK", "ru": "02  Codex Phone Verification CDK"},
+        "title": "<b>Codex Phone Verification CDK</b>",
         "desc": {
             "en": (
-                "🤖 <b>Codex Phone Verification CDK</b>\n\n"
-                "🔑 <b>Format:</b> Phone verification &amp; Codex activation key\n"
-                "💰 <b>Pricing:</b>\n"
-                "• 1–9 units: <b>$2</b> each\n"
-                "• 10+ units: <b>$1.50</b> each\n\n"
-                "🪙 <b>Payment:</b> Crypto payments only"
+                "<b>CODEX PHONE VERIFICATION CDK</b>\n"
+                "<code>────────────────────────</code>\n"
+                "▪ <b>Format:</b> Phone verification &amp; Codex key\n"
+                "▪ <b>Payment:</b> Crypto only\n\n"
+                "<b>PRICING TIERS</b>\n"
+                "• 1–9 units — <b>$2.00</b> / unit\n"
+                "• 10+ units — <b>$1.50</b> / unit"
             ),
             "ru": (
-                "🤖 <b>Codex Phone Verification CDK</b>\n\n"
-                "🔑 <b>Формат:</b> Ключ для верификации номера и активации Codex\n"
-                "💰 <b>Цены:</b>\n"
-                "• 1–9 шт.: <b>$2</b> / шт.\n"
-                "• 10+ шт.: <b>$1.50</b> / шт.\n\n"
-                "🪙 <b>Оплата:</b> Только криптовалюта"
-            ),
-        },
-    },
-    "gpt_business": {
-        "btn": {"en": "3. ChatGPT Business", "ru": "3. ChatGPT Business"},
-        "title": "🤖 <b>ChatGPT Business Team NW (5 Slots)</b>",
-        "min_qty": 5,
-        "desc": {
-            "en": (
-                "🤖 <b>ChatGPT Business Team NW (5 Slots)</b>\n\n"
-                "🔑 <b>Format:</b> Team workspace (5 slots)\n"
-                "💰 <b>Price:</b> <b>$5.00</b> each\n"
-                "📦 <b>Minimum order:</b> 5 units\n\n"
-                "🪙 <b>Payment:</b> Crypto payments only"
-            ),
-            "ru": (
-                "🤖 <b>ChatGPT Business Team NW (5 Slots)</b>\n\n"
-                "🔑 <b>Формат:</b> Командный воркспейс (5 слотов)\n"
-                "💰 <b>Цена:</b> <b>$5.00</b> / шт.\n"
-                "📦 <b>Минимальный заказ:</b> 5 шт.\n\n"
-                "🪙 <b>Оплата:</b> Только криптовалюта"
+                "<b>CODEX PHONE VERIFICATION CDK</b>\n"
+                "<code>────────────────────────</code>\n"
+                "▪ <b>Формат:</b> Ключ верификации и активации Codex\n"
+                "▪ <b>Оплата:</b> Только криптовалюта\n\n"
+                "<b>ПРАЙС-ЛИСТ</b>\n"
+                "• 1–9 шт. — <b>$2.00</b> / шт.\n"
+                "• 10+ шт. — <b>$1.50</b> / шт."
             ),
         },
     },
     "prompt": {
-        "btn": {"en": "4. Prompt", "ru": "4. Промпт (Prompt)"},
-        "title": "🧠 <b>Unique ChatGPT Limit-Bypass Prompt</b>",
-        "min_qty": 1,
+        "btn": {"en": "03  Limit-Bypass Prompt", "ru": "03  Limit-Bypass Prompt"},
+        "title": "<b>Unique Limit-Bypass Prompt</b>",
         "desc": {
             "en": (
-                "🧠 <b>Unique ChatGPT Limit-Bypass Prompt</b>\n\n"
-                "🔑 <b>Format:</b> Exclusive prompt that lets you use ChatGPT without spending message limits\n"
-                "💰 <b>Price:</b> <b>$2</b> each\n\n"
-                "🪙 <b>Payment:</b> Crypto payments only"
+                "<b>UNIQUE LIMIT-BYPASS PROMPT</b>\n"
+                "<code>────────────────────────</code>\n"
+                "▪ <b>Format:</b> Exclusive prompt for unlimited usage\n"
+                "▪ <b>Price:</b> <b>$2.00</b> / unit\n"
+                "▪ <b>Payment:</b> Crypto only"
             ),
             "ru": (
-                "🧠 <b>Уникальный промпт для обхода лимитов ChatGPT</b>\n\n"
-                "🔑 <b>Формат:</b> Эксклюзивный промпт, позволяющий пользоваться ChatGPT без траты лимитов\n"
-                "💰 <b>Цена:</b> <b>$2</b> / шт.\n\n"
-                "🪙 <b>Оплата:</b> Только криптовалюта"
+                "<b>UNIQUE LIMIT-BYPASS PROMPT</b>\n"
+                "<code>────────────────────────</code>\n"
+                "▪ <b>Формат:</b> Уникальный промпт для обхода лимитов\n"
+                "▪ <b>Цена:</b> <b>$2.00</b> / шт.\n"
+                "▪ <b>Оплата:</b> Только криптовалюта"
             ),
         },
     },
@@ -241,13 +235,11 @@ def calculate_price(prod_key: str, qty: int) -> tuple[float, float]:
         if qty >= 25:
             unit = 4.0
         elif qty >= 10:
-            unit = 5.0
-        else:
             unit = 6.0
+        else:
+            unit = 8.0
     elif prod_key == "codex_cdk":
         unit = 1.5 if qty >= 10 else 2.0
-    elif prod_key == "gpt_business":
-        unit = 5.0
     else:
         unit = 2.0
     return unit, round(unit * qty, 2)
@@ -333,13 +325,13 @@ async def cmd_start(message: types.Message, state: FSMContext):
     await state.clear()
     lang = get_lang(message.from_user.id)
     if message.from_user.id == OWNER_ID:
-        found = [k for k in ("welcome", "gpt_plus", "codex_cdk", "gpt_business", "prompt") if find_image_path(k)]
+        found = [k for k in ("welcome", "gpt_plus", "codex_cdk", "prompt") if find_image_path(k)]
         await message.answer(
-            "👑 <b>Admin Mode Active</b>\n"
-            f"🖼 <b>Найдено баннеров в папке images:</b> {len(found)} из 5 ({', '.join(found) or 'нет'})\n\n"
-            "1️⃣ Когда клиент выберет количество и нажмёт <b>Yes / Да</b>, тебе придёт заявка.\n"
-            "2️⃣ Сделай <b>Reply</b> на заявку и скинь адрес кошелька — бот сам попросит у клиента хэш.\n"
-            "3️⃣ Когда клиент скинет хэш/скрин, сделай <b>Reply</b> на сообщение с хэшем и отправь файл/товар."
+            "<b>ADMIN MODE ACTIVE</b>\n"
+            f"▪ <b>Баннеры в images/:</b> {len(found)} из 4 ({', '.join(found) or 'нет'})\n\n"
+            "1. Клиент подтверждает заказ → приходит заявка.\n"
+            "2. Делаешь <b>Reply</b> на заявку и кидаешь кошелёк.\n"
+            "3. Клиент кидает хэш → делаешь <b>Reply</b> и отправляешь товар."
         )
     await send_screen(message, "welcome", TEXTS[lang]["welcome"], main_menu_kb(lang))
 
@@ -376,14 +368,13 @@ async def ask_quantity(callback: types.CallbackQuery, state: FSMContext):
     await state.set_state(OrderState.waiting_for_qty)
     await state.update_data(prod_key=prod_key)
 
-    min_note = TEXTS[lang]["min_note"].format(min_qty=product["min_qty"]) if product["min_qty"] > 1 else ""
     back_kb = InlineKeyboardMarkup(
         inline_keyboard=[[InlineKeyboardButton(text=TEXTS[lang]["back_btn"], callback_data=f"prod:{prod_key}")]]
     )
 
     await edit_screen_text(
         callback,
-        TEXTS[lang]["ask_qty"].format(title=product["title"], min_note=min_note),
+        TEXTS[lang]["ask_qty"].format(title=product["title"]),
         back_kb,
     )
     await callback.answer()
@@ -395,17 +386,11 @@ async def process_quantity(message: types.Message, state: FSMContext):
     prod_key = data.get("prod_key")
     product = PRODUCTS[prod_key]
 
-    if not message.text or not message.text.strip().isdigit():
+    if not message.text or not message.text.strip().isdigit() or int(message.text.strip()) < 1:
         await message.answer(TEXTS[lang]["invalid_qty"])
         return
 
     qty = int(message.text.strip())
-    min_qty = product["min_qty"]
-
-    if qty < min_qty:
-        await message.answer(TEXTS[lang]["min_qty_err"].format(title=product["title"], min_qty=min_qty))
-        return
-
     unit_price, total_price = calculate_price(prod_key, qty)
     await state.update_data(qty=qty, unit_price=unit_price, total_price=total_price)
 
@@ -450,14 +435,15 @@ async def order_confirmed(callback: types.CallbackQuery, state: FSMContext):
     )
 
     admin_msg = (
-        "🆕 <b>NEW ORDER (STEP 1: SEND WALLET)</b>\n\n"
-        f"👤 <b>Client:</b> {user.full_name} ({username})\n"
-        f"🆔 <b>User ID:</b> <code>{user.id}</code>\n"
-        f"🌐 <b>Language:</b> {lang.upper()}\n"
-        f"📦 <b>Product:</b> {product['title']}\n"
-        f"🔢 <b>Quantity:</b> {qty} units (${fmt_price(unit_price)} each)\n"
-        f"💰 <b>Total:</b> <b>${fmt_price(total_price)}</b>\n\n"
-        "👇 <i>Сделай Reply на это сообщение и отправь кошелёк для оплаты:</i>"
+        "<b>NEW ORDER — STEP 1: SEND WALLET</b>\n"
+        "<code>────────────────────────</code>\n"
+        f"▪ <b>Client:</b> {user.full_name} ({username})\n"
+        f"▪ <b>User ID:</b> <code>{user.id}</code>\n"
+        f"▪ <b>Language:</b> {lang.upper()}\n"
+        f"▪ <b>Product:</b> {product['title']}\n"
+        f"▪ <b>Quantity:</b> {qty} pcs (${fmt_price(unit_price)} / unit)\n"
+        f"▪ <b>Total:</b> <b>${fmt_price(total_price)}</b>\n\n"
+        "<i>Сделай Reply на это сообщение и отправь кошелёк:</i>"
     )
     await bot.send_message(chat_id=OWNER_ID, text=admin_msg)
     await callback.answer()
@@ -476,14 +462,15 @@ async def receive_payment_proof(message: types.Message, state: FSMContext):
     prod_title = product["title"] if product else "Unknown"
 
     admin_header = (
-        "💸 <b>PAYMENT HASH RECEIVED (STEP 2: SEND PRODUCT)</b>\n\n"
-        f"👤 <b>Client:</b> {user.full_name} ({username})\n"
-        f"🆔 <b>User ID:</b> <code>{user.id}</code>\n"
-        f"🌐 <b>Language:</b> {lang.upper()}\n"
-        f"📦 <b>Product:</b> {prod_title}\n"
-        f"🔢 <b>Quantity:</b> {qty} units\n"
-        f"💰 <b>Total:</b> <b>${fmt_price(total_price)}</b>\n\n"
-        "👇 <i>Сделай Reply на ЭТО сообщение и отправь файл/данные товара:</i>"
+        "<b>HASH RECEIVED — STEP 2: SEND PRODUCT</b>\n"
+        "<code>────────────────────────</code>\n"
+        f"▪ <b>Client:</b> {user.full_name} ({username})\n"
+        f"▪ <b>User ID:</b> <code>{user.id}</code>\n"
+        f"▪ <b>Language:</b> {lang.upper()}\n"
+        f"▪ <b>Product:</b> {prod_title}\n"
+        f"▪ <b>Quantity:</b> {qty} pcs\n"
+        f"▪ <b>Total:</b> <b>${fmt_price(total_price)}</b>\n\n"
+        "<i>Сделай Reply на ЭТО сообщение и отправь товар/файл:</i>"
     )
 
     await bot.send_message(chat_id=OWNER_ID, text=admin_header)
@@ -499,7 +486,7 @@ async def admin_reply_handler(message: types.Message):
 
     if not match:
         await message.answer(
-            "⚠️ Не найден <code>User ID</code>. Делай Reply именно на карточку от бота, где есть строка <code>User ID: ...</code>."
+            "✕ Не найден <code>User ID</code>. Делай Reply именно на карточку от бота со строкой <code>User ID: ...</code>."
         )
         return
 
@@ -522,14 +509,14 @@ async def admin_reply_handler(message: types.Message):
                 text=TEXTS[client_lang]["wallet_footer"],
             )
             await client_state.set_state(OrderState.waiting_for_hash)
-            await message.answer(f"✅ Кошелёк отправлен клиенту (ID: <code>{client_id}</code>). Бот ждёт от него хэш!")
+            await message.answer(f"✓ Кошелёк отправлен клиенту (ID: <code>{client_id}</code>). Ожидаем хэш.")
         else:
             await message.copy_to(chat_id=client_id)
             await client_state.clear()
-            await message.answer(f"✅ Товар/файл успешно доставлен клиенту (ID: <code>{client_id}</code>)!")
+            await message.answer(f"✓ Товар успешно доставлен клиенту (ID: <code>{client_id}</code>).")
 
     except Exception as e:
-        await message.answer(f"❌ Ошибка при отправке клиенту: <code>{e}</code>")
+        await message.answer(f"✕ Ошибка при отправке клиенту: <code>{e}</code>")
 
 async def health_check(request):
     return web.Response(text="Bot is running!")
