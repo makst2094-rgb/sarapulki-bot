@@ -7,7 +7,7 @@ from aiohttp import web
 from aiogram import Bot, Dispatcher, F, types
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
-from aiogram.filters import CommandStart
+from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.base import StorageKey
@@ -30,19 +30,18 @@ user_langs: dict[int, str] = {}
 photo_cache: dict[str, str] = {}
 
 BASE_DIR = Path(__file__).resolve().parent
-IMAGES_DIR = BASE_DIR / "images"
 
 def get_lang(user_id: int) -> str:
     return user_langs.get(user_id, "en")
 
 def find_image_path(key: str) -> Path | None:
-    """Ищет картинку по имени key с любым расширением (.png, .jpg, .jpeg, .webp) без учёта регистра."""
-    if not IMAGES_DIR.exists():
-        return None
+    """Ищет картинку по имени key во всех папках проекта с любым расширением и регистром."""
     allowed_exts = {".png", ".jpg", ".jpeg", ".webp"}
-    for file in IMAGES_DIR.iterdir():
-        if file.is_file() and file.stem.lower() == key.lower() and file.suffix.lower() in allowed_exts:
-            return file
+    target = key.lower()
+    for file in BASE_DIR.rglob("*"):
+        if file.is_file() and file.suffix.lower() in allowed_exts:
+            if file.stem.lower() == target or target in file.stem.lower():
+                return file
     return None
 
 def get_photo_source(key: str):
@@ -53,7 +52,6 @@ def get_photo_source(key: str):
         return FSInputFile(path)
     return None
 
-# --- ТЕКСТЫ В СТИЛЕ ЧЁРНО-БЕЛОГО МИНИМАЛИЗМА ---
 TEXTS = {
     "en": {
         "welcome": (
@@ -286,39 +284,55 @@ async def send_screen(target: types.Message | types.CallbackQuery, image_key: st
 
     if isinstance(target, types.Message):
         if photo:
-            sent = await target.answer_photo(photo=photo, caption=text, reply_markup=reply_markup)
-            if sent.photo and image_key not in photo_cache:
-                photo_cache[image_key] = sent.photo[-1].file_id
-        else:
-            await target.answer(text=text, reply_markup=reply_markup)
+            try:
+                sent = await target.answer_photo(photo=photo, caption=text, reply_markup=reply_markup)
+                if sent.photo and image_key not in photo_cache:
+                    photo_cache[image_key] = sent.photo[-1].file_id
+                return
+            except Exception as e:
+                logging.error(f"Ошибка отправки фото {image_key}: {e}")
+        await target.answer(text=text, reply_markup=reply_markup)
         return
 
     msg = target.message
     if photo:
-        if msg.photo:
-            edited = await msg.edit_media(
-                media=InputMediaPhoto(media=photo, caption=text, parse_mode=ParseMode.HTML),
-                reply_markup=reply_markup,
-            )
-            if edited and edited.photo and image_key not in photo_cache:
-                photo_cache[image_key] = edited.photo[-1].file_id
-        else:
-            await msg.delete()
-            sent = await msg.answer_photo(photo=photo, caption=text, reply_markup=reply_markup)
-            if sent.photo and image_key not in photo_cache:
-                photo_cache[image_key] = sent.photo[-1].file_id
+        try:
+            if msg.photo:
+                edited = await msg.edit_media(
+                    media=InputMediaPhoto(media=photo, caption=text, parse_mode=ParseMode.HTML),
+                    reply_markup=reply_markup,
+                )
+                if edited and edited.photo and image_key not in photo_cache:
+                    photo_cache[image_key] = edited.photo[-1].file_id
+            else:
+                await msg.delete()
+                sent = await msg.answer_photo(photo=photo, caption=text, reply_markup=reply_markup)
+                if sent.photo and image_key not in photo_cache:
+                    photo_cache[image_key] = sent.photo[-1].file_id
+            return
+        except Exception as e:
+            logging.error(f"Ошибка смены фото {image_key}: {e}")
+
+    if msg.photo:
+        await msg.delete()
+        await msg.answer(text=text, reply_markup=reply_markup)
     else:
-        if msg.photo:
-            await msg.delete()
-            await msg.answer(text=text, reply_markup=reply_markup)
-        else:
-            await msg.edit_text(text=text, reply_markup=reply_markup)
+        await msg.edit_text(text=text, reply_markup=reply_markup)
 
 async def edit_screen_text(callback: types.CallbackQuery, text: str, reply_markup: InlineKeyboardMarkup):
     if callback.message.photo:
         await callback.message.edit_caption(caption=text, reply_markup=reply_markup)
     else:
         await callback.message.edit_text(text=text, reply_markup=reply_markup)
+
+@dp.message(Command("debug"))
+async def cmd_debug(message: types.Message):
+    all_files = [str(p.relative_to(BASE_DIR)) for p in BASE_DIR.rglob("*") if p.is_file() and ".git" not in p.parts]
+    await message.answer(
+        f"🆔 Твой ID: <code>{message.from_user.id}</code>\n"
+        f"👑 OWNER_ID в Render: <code>{OWNER_ID}</code>\n"
+        f"📂 Файлы на сервере:\n<code>" + "\n".join(all_files) + "</code>"
+    )
 
 @dp.message(CommandStart())
 async def cmd_start(message: types.Message, state: FSMContext):
@@ -328,7 +342,7 @@ async def cmd_start(message: types.Message, state: FSMContext):
         found = [k for k in ("welcome", "gpt_plus", "codex_cdk", "prompt") if find_image_path(k)]
         await message.answer(
             "<b>ADMIN MODE ACTIVE</b>\n"
-            f"▪ <b>Баннеры в images/:</b> {len(found)} из 4 ({', '.join(found) or 'нет'})\n\n"
+            f"▪ <b>Баннеры найдены:</b> {len(found)} из 4 ({', '.join(found) or 'нет'})\n\n"
             "1. Клиент подтверждает заказ → приходит заявка.\n"
             "2. Делаешь <b>Reply</b> на заявку и кидаешь кошелёк.\n"
             "3. Клиент кидает хэш → делаешь <b>Reply</b> и отправляешь товар."
